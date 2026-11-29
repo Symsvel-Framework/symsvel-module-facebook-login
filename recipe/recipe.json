@@ -1,0 +1,30 @@
+{
+    "manifests": {
+        "symsvel-framework/module-facebook-login": {
+            "manifest": {
+                "bundles": {
+                    "SymSvel\\Module\\FacebookLogin\\FacebookLoginBundle": [
+                        "all"
+                    ]
+                },
+                "copy-from-recipe": {
+                    "config/": "%CONFIG_DIR%/"
+                }
+            },
+            "files": {
+                "config/routes/facebook-login.yaml": {
+                    "contents": [
+                        "facebook-login:",
+                        "    resource:",
+                        "        path: '../../vendor/symsvel-framework/module-facebook-login/back/src/Controller/'",
+                        "        namespace: SymSvel\\Module\\FacebookLogin\\Controller",
+                        "    type: attribute",
+                        ""
+                    ],
+                    "executable": false
+                }
+            },
+            "ref": "REPLACE_WITH_RECIPE_COMMIT_SHA"
+        }
+    }
+}
