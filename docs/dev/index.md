@@ -92,3 +92,5 @@ EN: HTTPS server-to-server form POST, one signed_request only. Successful deleti
 
 ## Lot 4A / Native Back qualification
 FR : le nouveau job assemble le Back natif jetable à partir des mêmes références que Google ; vérifie résolution, audit, installation, neuf routes, conteneur, six migrations et Settings puis treize requêtes kernel. La fiche [Qualification CT](qualification-ct.md) prépare les tests réels sans publication. EN: the isolated native Back job qualifies Composer resolution, audit, installed kernel, routes, migrations, defaults and thirteen HTTP scenarios. See the bilingual CT checklist. Full CLI installation and remaining release gates are pending.
+
+Correctif 4A : reconstruction du YAML CI après échec de validation avant lancement des jobs ; aucun changement runtime. EN: rebuilt the workflow after pre-job validation failure; no runtime changes. Native qualification must be rerun.

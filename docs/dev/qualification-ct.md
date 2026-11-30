@@ -51,3 +51,5 @@ EN: after assembly qualification, configure an authorized Meta developer test ap
 ## État / Status
 
 Aucun CT réel exécuté / No live CT performed. La QA du lot 4A est à qualifier. La purge périodique, le retrait natif, la coexistence des fournisseurs, le raccordement App, Settings FR/EN et la qualification Auth/2FA/GDPR complète restent ouverts. Ne pas activer en production.
+
+Correctif 4A : run 46406186927 invalide avant lancement des jobs, workflow reconstruit, qualification toujours en attente. EN: the failed workflow started no jobs; the corrected workflow requires a fresh run.
