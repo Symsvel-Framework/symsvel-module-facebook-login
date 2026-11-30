@@ -96,6 +96,16 @@ jobs:
           repository: Symsvel-Framework/symsvel-module-users
           ref: 1e680f63152db63ebe29b1de01b76b4f2eeb9e45
           path: qualification-users
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-gdpr
+          ref: da9cc767011b2957dd735c21560b46daa04074ea
+          path: qualification-gdpr
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-tracking
+          ref: 341ab184562177697205f68d00f1cefeca92113a
+          path: qualification-tracking
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -143,3 +153,42 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npx playwright test e2e/facebook-login.e2e.ts --workers=1
+
+      - name: Assemble optional GDPR and Tracking for callback isolation
+        run: |
+          mkdir -p assembled-app/src/lib/modules/gdpr/routes/privacy assembled-app/src/lib/modules/tracking assembled-app/src/lib/translations/gdpr assembled-app/src/routes/privacy assembled-app/src/routes/tracking-public
+          cp qualification-gdpr/app/src/lib/modules/gdpr/*.ts qualification-gdpr/app/src/lib/modules/gdpr/*.svelte assembled-app/src/lib/modules/gdpr/
+          cp qualification-gdpr/app/src/lib/translations/*.ts assembled-app/src/lib/translations/gdpr/
+          cp qualification-gdpr/app/src/routes/privacy/+page.svelte assembled-app/src/lib/modules/gdpr/routes/privacy/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/gdpr/routes/privacy/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/privacy/+page.svelte
+          cp qualification-tracking/app/src/lib/modules/tracking/*.ts assembled-app/src/lib/modules/tracking/
+          cp app/tests/facebook-login-tracking.e2e.ts assembled-app/e2e/facebook-login-tracking.e2e.ts
+          printf '<h1>Public tracking fixture</h1>\n' > assembled-app/src/routes/tracking-public/+page.svelte
+          # Only the synthetic fixture route becomes public, never the production routes.
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'assembled-app/src/lib/app/public-routes.ts';
+          const source = readFileSync(path, 'utf8');
+          const marker = /export\s+function\s+isPublicAppRoute\s*\(\s*path\s*:\s*string\s*\)\s*:\s*boolean\s*\{/g;
+          if ([...source.matchAll(marker)].length !== 1 || source.includes('/tracking-public')) {
+            throw new Error('Unexpected App public route classifier; refusing to patch fixture');
+          }
+          const patched = source.replace(marker, match => match + "\n  if (path === '/tracking-public') return true;");
+          writeFileSync(path, patched);
+          NODE
+      - name: Verify callback isolation with optional modules assembled
+        working-directory: assembled-app
+        env:
+          PUBLIC_API_URL: http://localhost:4173
+          PUBLIC_TRACKING_ROUTES: /tracking-public
+        run: |
+          npm run format
+          npm run check
+          npm run lint
+          npx playwright test e2e/facebook-login-tracking.e2e.ts --workers=1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: facebook-login-browser-failure
+          path: assembled-app/test-results/
+          if-no-files-found: ignore

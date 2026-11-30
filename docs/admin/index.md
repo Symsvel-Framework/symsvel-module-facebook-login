@@ -28,3 +28,7 @@ Milestone 3C.2: draft HTTP endpoints exist; do not publish or enable before full
 Lot 3D.2 : panneau Sécurité App et parcours navigateur en qualification. Les CT Meta, le raccordement hôte, les callbacks de suppression et les libellés Settings bilingues restent requis avant activation.
 
 Milestone 3D.2: the App security panel and browser flows are under qualification. Keep disabled until real tests, host integration, deletion callbacks and bilingual Settings are qualified.
+
+### Isolation Tracking / Tracking isolation
+FR : les traceurs facultatifs, y compris Meta Pixel, ne doivent jamais être exécutés sur le retour Facebook Login, même si l'utilisateur a consenti. La préférence de consentement existante n'est pas supprimée. Le test navigateur assemblé est en qualification et le raccordement hôte définitif reste requis.
+EN: optional trackers, including Meta Pixel, must never execute on the Facebook Login callback, even after consent. Existing consent preferences are preserved. The assembled browser test is under qualification; final host integration is still required.
