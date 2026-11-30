@@ -116,6 +116,11 @@ jobs:
           repository: Symsvel-Framework/symsvel-back
           ref: 0455b051b3ac836f680b59f189fd8cefefd6f9d7
           path: qualification-back
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-google-login
+          ref: 3bcec9530b384435bc7c3e0ae5040bc63973a0b0
+          path: qualification-google
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -134,10 +139,10 @@ jobs:
           git -C qualification-back archive HEAD | tar -x -C "$target"
           rm "$target/composer.lock"
           php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
-          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --prepare "$head"
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --prepare "$head" "$PWD/qualification-google"
           php back/tests/Fixtures/Composer/use-public-git.php "$target/composer.json"
           composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
-          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head"
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head" "$PWD/qualification-google"
           composer --working-dir="$target" audit --locked
           # Only Symfony Runtime is authorized by the disposable root manifest.
           composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
@@ -160,6 +165,7 @@ jobs:
             php bin/console symsvel:settings:sync --no-interaction
           )
           php back/tests/Fixtures/Composer/qualify-native-http.php "$target"
+          php back/tests/Fixtures/Composer/qualify-native-coexistence.php "$target"
 
   app-integration:
     runs-on: ubuntu-24.04

@@ -15,7 +15,7 @@ $facebookBundle = \SymSvel\Module\FacebookLogin\FacebookLoginBundle::class;
 $nativeMap = require $root.'/.symsvel/bundles.php';
 $bundlesPath = $root.'/config/bundles.php';
 $bundles = require $bundlesPath;
-if (!in_array($facebookBundle, $nativeMap, true)) {
+if (!in_array($facebookBundle, $nativeMap, true) || !in_array(\SymSvel\Module\GoogleLogin\GoogleLoginBundle::class, $nativeMap, true)) {
     throw new RuntimeException('Facebook bundle missing from the native Tooling bundle map.');
 }
 // Flex is deliberately disabled: register the exact bundle map emitted by
@@ -47,10 +47,16 @@ try {
         'symsvel_facebook_profile_start' => '/api/facebook-login/profile/start',
         'symsvel_facebook_profile_status' => '/api/facebook-login/profile/status',
         'symsvel_facebook_profile_unlink' => '/api/facebook-login/profile/unlink',
+        'symsvel_google_login_start' => '/apiopen/google-login/start',
+        'symsvel_google_login_status' => '/apiopen/google-login/status',
+        'symsvel_google_profile_complete' => '/api/google-login/profile/complete',
+        'symsvel_google_profile_start' => '/api/google-login/profile/start',
+        'symsvel_google_profile_status' => '/api/google-login/profile/status',
+        'symsvel_google_profile_unlink' => '/api/google-login/profile/unlink',
     ];
     $actual = [];
     foreach ($routes->all() as $name => $route) {
-        if (!str_starts_with($name, 'symsvel_facebook_')) {
+        if (!str_starts_with($name, 'symsvel_facebook_') && !str_starts_with($name, 'symsvel_google_')) {
             continue;
         }
         if ($route->getMethods() !== ($name === 'symsvel_facebook_deletion_status' ? ['GET'] : ['POST'])) {
@@ -65,4 +71,4 @@ try {
 } finally {
     $kernel->shutdown();
 }
-echo "Installed Back kernel, nine Facebook routes and shutdown qualified.\n";
+echo "Installed Back kernel, nine Facebook and six Google routes and shutdown qualified.\n";

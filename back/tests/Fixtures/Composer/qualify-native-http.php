@@ -63,10 +63,16 @@ try {
     requireCondition(count($settings) === 3 && ($settings['facebook-login.enabled'] ?? null) === '0', 'Native settings did not initialize Facebook disabled');
     requireCondition(array_key_exists('facebook-login.app_secret', $settings) && $settings['facebook-login.app_secret'] === null, 'A new installation must not have an OAuth secret');
 
+    foreach (['20261129103901', '20261129104001', '20261129112001', '20261130100001'] as $version) {
+        requireCondition(isset($receipts['google-login/Version'.$version.'.php']), 'Missing native Google migration receipt '.$version);
+    }
+    $googleSettings = $db->fetchAllKeyValue("SELECT setting_key, value FROM symsvel_settings WHERE setting_key LIKE 'google-login.%'");
+    requireCondition(count($googleSettings) === 4 && ($googleSettings['google-login.enabled'] ?? null) === '0', 'Google must initialize independently disabled');
     $trusted = 'https://app.qualification.test';
     $foreign = 'https://other.qualification.test';
     $proof = json_encode(['browser_proof' => str_repeat('a', 43)], JSON_THROW_ON_ERROR);
     checkResponse($kernel, '/apiopen/facebook-login/status', $trusted, '{}', 200, ['enabled' => false]);
+    checkResponse($kernel, '/apiopen/google-login/status', $trusted, '{}', 200, ['enabled' => false]);
     checkResponse($kernel, '/apiopen/facebook-login/status', $foreign, '{}', 403, ['error' => ['code' => 'forbidden']]);
     checkResponse($kernel, '/apiopen/facebook-login/start', $trusted, '{}', 400, ['error' => ['code' => 'invalid_request']]);
     checkResponse($kernel, '/apiopen/facebook-login/start', $trusted, $proof, 409, ['error' => ['code' => 'unavailable']]);
@@ -104,4 +110,4 @@ try {
     $kernel->shutdown();
 }
 
-echo "Native migrated Back, persisted default Settings and thirteen HTTP rejection/default scenarios qualified.\n";
+echo "Native migrated Back, persisted default Settings and fourteen HTTP rejection/default scenarios qualified.\n";

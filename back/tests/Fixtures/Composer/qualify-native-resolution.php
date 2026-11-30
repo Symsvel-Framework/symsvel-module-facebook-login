@@ -8,7 +8,10 @@ $source = realpath(dirname(__DIR__, 4));
 $target = realpath($argv[1] ?? '');
 $mode = $argv[2] ?? '';
 $head = $argv[3] ?? '';
-if ($source === false || $target === false || $source === $target ||
+$googleSource = realpath($argv[4] ?? '');
+$google = 'symsvel-framework/module-google-login';
+$googleHead = '3bcec9530b384435bc7c3e0ae5040bc63973a0b0';
+if ($googleSource === false || !is_file($googleSource.'/composer.json') || $source === false || $target === false || $source === $target ||
     !is_dir($target) || !in_array($mode, ['--prepare', '--verify'], true) ||
     !preg_match('/^[a-f0-9]{40}$/D', $head)) {
     throw new RuntimeException('A separate native fixture directory and Facebook Login HEAD are required.');
@@ -44,6 +47,7 @@ if ($mode === '--prepare') {
         }
     }
     $manifest['require'][$facebook] = 'dev-dev';
+    $manifest['require'][$google] = 'dev-dev';
     // Allow only Symfony Runtime to generate its real autoload_runtime.php.
     // Flex and all other Composer plugins remain disabled in this fixture.
     $manifest['config']['allow-plugins'] = ['symfony/runtime' => true, '*' => false];
@@ -51,6 +55,10 @@ if ($mode === '--prepare') {
         'type' => 'path',
         'url' => $source,
         'options' => ['symlink' => true, 'versions' => [$facebook => 'dev-dev']],
+    ]);
+    array_unshift($manifest['repositories'], [
+        'type' => 'path', 'url' => $googleSource,
+        'options' => ['symlink' => true, 'versions' => [$google => 'dev-dev']],
     ]);
     $manifest['repositories'][] = [
         'type' => 'vcs',
@@ -85,3 +93,9 @@ if (($resolved['type'] ?? null) !== 'path' ||
     throw new RuntimeException('Facebook Login did not resolve to the exact checked-out source.');
 }
 echo $facebook.' dev-dev '.$head."\n";
+
+$resolvedGoogle = $packages[$google]['dist'] ?? [];
+if (($resolvedGoogle['type'] ?? null) !== 'path' || realpath($resolvedGoogle['url'] ?? '') !== $googleSource || ($resolvedGoogle['reference'] ?? null) !== $googleHead) {
+    throw new RuntimeException('Google Login did not resolve to the qualified source.');
+}
+echo $google.' dev-dev '.$googleHead."\n";
