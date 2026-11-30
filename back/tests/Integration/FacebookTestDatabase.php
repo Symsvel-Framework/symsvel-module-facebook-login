@@ -10,15 +10,19 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261130090000;
+use DoctrineMigrations\Version20261130090001;
 use Psr\Log\NullLogger;
 
 /** Test-only helper; never drop an existing application table. */
 final class FacebookTestDatabase
 {
-    private const TABLE = 'symsvel_facebook_login_attempts';
+    private const MIGRATIONS = [
+        'symsvel_facebook_login_attempts' => Version20261130090000::class,
+        'symsvel_facebook_login_identities' => Version20261130090001::class,
+    ];
     private array $params;
     private ?string $path = null;
-    private bool $created = false;
+    private array $created = [];
 
     public function __construct(bool $shared = false)
     {
@@ -50,16 +54,24 @@ final class FacebookTestDatabase
 
     public function migrate(Connection $db): void
     {
-        if ($db->createSchemaManager()->tablesExist([self::TABLE])) {
-            throw new \RuntimeException('Use an empty disposable Facebook Login test database.');
+        $manager = $db->createSchemaManager();
+        foreach (self::MIGRATIONS as $table => $migration) {
+            if ($manager->tablesExist([$table])) {
+                throw new \RuntimeException('Use an empty disposable Facebook Login test database.');
+            }
         }
         require_once dirname(__DIR__, 3).'/Migration/Version20261130090000.php';
+        require_once dirname(__DIR__, 3).'/Migration/Version20261130090001.php';
         $schema = new Schema();
-        (new Version20261130090000($db, new NullLogger()))->up($schema);
+        foreach (self::MIGRATIONS as $migration) {
+            (new $migration($db, new NullLogger()))->up($schema);
+        }
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) {
             $db->executeStatement($sql);
-            if ($db->createSchemaManager()->tablesExist([self::TABLE])) {
-                $this->created = true;
+            foreach (self::MIGRATIONS as $table => $migration) {
+                if (!isset($this->created[$table]) && $manager->tablesExist([$table])) {
+                    $this->created[$table] = $migration;
+                }
             }
         }
     }
@@ -67,16 +79,19 @@ final class FacebookTestDatabase
     public function clean(Connection $db): void
     {
         try {
-            if ($this->created && $db->createSchemaManager()->tablesExist([self::TABLE])) {
-                $schema = $db->createSchemaManager()->introspectSchema();
+            $manager = $db->createSchemaManager();
+            foreach (array_reverse($this->created, true) as $table => $migration) {
+                if (!$manager->tablesExist([$table])) {
+                    continue;
+                }
+                $schema = $manager->introspectSchema();
                 $target = clone $schema;
-                (new Version20261130090000($db, new NullLogger()))->down($target);
-                $manager = $db->createSchemaManager();
+                (new $migration($db, new NullLogger()))->down($target);
                 $diff = $manager->createComparator()->compareSchemas($schema, $target);
                 foreach ($db->getDatabasePlatform()->getAlterSchemaSQL($diff) as $sql) {
                     $db->executeStatement($sql);
                 }
-                $this->created = false;
+                unset($this->created[$table]);
             }
         } finally {
             $db->close();
