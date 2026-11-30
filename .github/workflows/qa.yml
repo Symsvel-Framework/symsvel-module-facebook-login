@@ -22,6 +22,9 @@ jobs:
       # Temporary CI aliases until the common Auth and Settings contracts land in dev.
       - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev' 'symsvel-framework/module-auth:dev-feat/external-app-login as dev-dev' 'symsvel-framework/module-users:dev-feat/app-credential-confirmation as dev-dev'
       - run: composer install --no-interaction --prefer-dist
+      - name: Verify qualified TwoFactor revision
+        run: |
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "21a53b0fbf192651b8d3ba22b5439861626ef998") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
       - run: find back/src back/tests Migration -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
 
@@ -75,6 +78,9 @@ jobs:
       # Temporary CI aliases until the common Auth and Settings contracts land in dev.
       - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev' 'symsvel-framework/module-auth:dev-feat/external-app-login as dev-dev' 'symsvel-framework/module-users:dev-feat/app-credential-confirmation as dev-dev'
       - run: composer install --no-interaction --prefer-dist
+      - name: Verify qualified TwoFactor revision
+        run: |
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "21a53b0fbf192651b8d3ba22b5439861626ef998") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
       - name: Qualify the migration, state lifecycle and concurrent contenders
         env:
           SYMSVEL_FACEBOOK_TEST_DATABASE_URL: ${{ matrix.url }}

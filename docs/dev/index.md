@@ -97,3 +97,5 @@ Correctif 4A : reconstruction du YAML CI après échec de validation avant lance
 
 ## Lot 4B.1 / Native two-factor qualification
 FR : la suite fonctionnelle utilise le vrai TwoFactor natif (dépendance dev épinglée) avec Auth et Settings, et simule seulement le transport Meta. Elle vérifie l'enrôlement TOTP, l'invalidation d'un challenge après modification de Settings, l'absence de jeton avant facteur et le caractère à usage unique des challenges/codes de secours. EN: real native Auth/TwoFactor services, injected clock, mocked Meta transport; enrollment, configuration revocation and single-use challenge/recovery code checks. No production dependency added. Cross-provider coexistence and live CT remain pending.
+
+Correctif 4B.1 : contrainte de branche TwoFactor sans référence de commit dans le manifeste ; contrôle explicite du SHA dans les jobs CI après installation. EN: use the development branch constraint and verify the resolved source SHA in CI; strict Composer validation remains enabled.
