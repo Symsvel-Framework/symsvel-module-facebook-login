@@ -15,12 +15,14 @@ EN: use disposable projects and test accounts. A working Facebook account does n
 | App | d7969ca135a8252a3a7ae68cabb311a2801db539 |
 | GDPR | da9cc767011b2957dd735c21560b46daa04074ea |
 | Tracking | 341ab184562177697205f68d00f1cefeca92113a |
-| Back | 0455b051b3ac836f680b59f189fd8cefefd6f9d7 |
+| Back | 185c4373f102fa707443b160aced84d9b2103251 |
 | Tooling | 0a6076c446c57d6e4313791695239c0e75f0e4f3 |
+| Google Login | 326010de661b2f05eede83573620b15b6fd4ac7a |
+| Facebook Login | 6bdb61830ee4c339482eecb58951be09d7c35507 (CI 46430512352, 6/6) |
 
-FR : la CI installe le graphe épinglé dans un Back jetable, sans Flex ni scripts Composer, à partir de la fixture de résolution native Back. Ces références ne sont pas des versions publiées. Le raccordement App définitif et les libellés Settings bilingues restent bloquants. Vérifier les six migrations dans le registre global avant publication. Le CT installable via CLI reste à préparer après intégration des dépendances.
+FR : la CI installe le graphe épinglé dans un Back jetable, sans Flex ni scripts Composer, à partir de la fixture de résolution native Back. Ces références ne sont pas des versions publiées. Le raccordement App définitif et les libellés Settings bilingues restent bloquants. Les sept migrations sont réservées dans le registre Tooling dev (6bac0cd ; QA à confirmer). Le CT installable via CLI reste à préparer après intégration des dépendances.
 
-EN: the CI installs the pinned graph into a disposable Back with Flex and Composer scripts disabled. These are not released dependencies. Final host integration, bilingual Settings and the global six-migration registry must be qualified before release. The actual CLI installation is still pending.
+EN: the CI installs the pinned graph into a disposable Back with Flex and Composer scripts disabled. These are not released dependencies. Final host integration, bilingual Settings and the global seven-migration registry must pass its new QA before release. The actual CLI installation is still pending.
 
 ## Scénarios / Scenarios
 
@@ -50,7 +52,7 @@ EN: after assembly qualification, configure an authorized Meta developer test ap
 
 ## État / Status
 
-Aucun CT réel exécuté / No live CT performed. La QA du lot 4A est à qualifier. La purge périodique, le retrait natif, la coexistence des fournisseurs, le raccordement App, Settings FR/EN et la qualification Auth/2FA/GDPR complète restent ouverts. Ne pas activer en production.
+Aucun CT réel exécuté / No live CT performed. Les lots 4A à 4C.3 sont verts sur les références épinglées ; la distribution App, le retrait et la réinstallation natifs sont qualifiés dans un workspace jetable. Les gates restantes sont l'intégration sur dev, le raccordement App réel, Settings et diagnostics de retrait FR/EN, le contrôle du temps sous attente extrême et des courses HTTP, les CT mainteneur et la publication explicitement autorisée. Ne pas activer en production.
 
 Correctif 4A : run 46406186927 invalide avant lancement des jobs, workflow reconstruit, qualification toujours en attente. EN: the failed workflow started no jobs; the corrected workflow requires a fresh run.
 
@@ -75,3 +77,9 @@ Correctif 4B.2a : checkout Google déplacé via clone Git local vers une racine 
 4C.2a : CI verte 46427184481 (6/6). 4C.3 : parcours natif Google adapté à Facebook avec garde supplémentaire des reçus, distribution et contrôle FR/EN, trois refus, retrait/réinstallation et préservation de Google. CI à qualifier ; ne pas lancer de CT de retrait réel avec reçu valide. EN: full disposable native removal/reinstall path pending QA; stop callbacks and wait for receipt expiry before real removal. Global migration registration and shared integration remain pending.
 
 Correctif 4C.3 : run 46428295815 interrompu au format des dictionnaires App ; FR/EN alignés sur le format natif Google, 26 clés conservées. EN: fixed native dictionary export syntax; full distribution/removal/reinstall CI pending.
+
+## Point de qualification final de 4C.3 / Final 4C.3 qualification checkpoint
+
+FR : CI 46430512352 verte (6/6), commit 6bdb618. Le job natif a terminé le cycle installation, distribution, trois refus et restauration, retrait, réinstallation, vérification des ressources et builds avec Google conservé. Le registre global est mis à jour sur Tooling dev 6bac0cd (48 versions, sept Facebook, CI à confirmer). Les dépendances de qualification restent épinglées : ne pas confondre ce nouveau registre documentaire avec une nouvelle version Tooling déjà qualifiée par Facebook. Les CT réels et les gates listées ci-dessus demeurent obligatoires.
+
+EN: all six jobs passed on 6bdb618, including the disposable native distribution, refusal/rollback, removal/reinstall and retained Google build. Tooling dev registry updated separately at 6bac0cd (48 reserved versions, seven Facebook; QA pending). No change to the qualified Tooling pin. Live CT and shared integration gates remain mandatory.

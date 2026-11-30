@@ -115,3 +115,6 @@ Le checkout Google réalisé par actions/checkout était imbriqué dans la racin
 
 ### Correctif 4C.3 : format natif des dictionnaires
 Run 46428295815 : migrations, HTTP, maintenance et coexistence GDPR qualifiés dans le job natif ; synchronisation App interrompue car les dictionnaires Facebook utilisaient `export default {...};` au lieu du format JSON-compatible `export default {...} as const;` exigé par TranslationSourceCatalog. Les deux fichiers FR/EN sont alignés sur Google ; les 26 clés et leurs valeurs restent inchangées. Aucun assouplissement du parseur ni autre dépôt modifié. La qualification native de distribution et réinstallation doit repasser intégralement.
+
+### Clôture de qualification 4C.3
+Run 46430512352, commit 6bdb618 : 6/6 verts, cycle natif complet qualifié. Les trois dernières versions Facebook sont réservées dans Tooling dev 6bac0cd après contrôle des chemins Git ; QA Tooling à confirmer. Les références de qualification restent inchangées. Les contrats communs et la qualification temporelle/HTTP spécifique Meta restent ouverts ; aucun merge ni publication.
