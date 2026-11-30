@@ -74,7 +74,7 @@ final class FacebookNativeProviderTest extends TestCase
         $root = dirname(__DIR__, 3);
         foreach ([
             $root.'/vendor/symsvel-framework/module-users/Migration/' => ['20200101000230', '20261115000002', '20261117000002', '20261127134501', '20261128101501'],
-            $root.'/Migration/' => ['20261130090000', '20261130090001', '20261130090002', '20261130090003'],
+            $root.'/Migration/' => ['20261130090000', '20261130090001', '20261130090002', '20261130090003', '20261130090004'],
         ] as $directory => $versions) {
             foreach ($versions as $version) {
                 require_once $directory.'Version'.$version.'.php';

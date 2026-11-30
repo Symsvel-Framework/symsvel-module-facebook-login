@@ -32,3 +32,7 @@ Milestone 3D.2: the App security panel and browser flows are under qualification
 ### Isolation Tracking / Tracking isolation
 FR : les traceurs facultatifs, y compris Meta Pixel, ne doivent jamais être exécutés sur le retour Facebook Login, même si l'utilisateur a consenti. La préférence de consentement existante n'est pas supprimée. Le test navigateur assemblé est en qualification et le raccordement hôte définitif reste requis.
 EN: optional trackers, including Meta Pixel, must never execute on the Facebook Login callback, even after consent. Existing consent preferences are preserved. The assembled browser test is under qualification; final host integration is still required.
+
+FR : ne pas configurer les URLs de notification Meta à ce stade. Le stockage des reçus est en qualification ; aucun callback public n'est encore disponible.
+
+EN: do not configure Meta notification URLs yet. Receipt storage is under qualification; no public notification endpoint is available.

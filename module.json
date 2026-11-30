@@ -8,7 +8,8 @@
     },
     "tables": [
         "symsvel_facebook_login_attempts",
-        "symsvel_facebook_login_identities"
+        "symsvel_facebook_login_identities",
+        "symsvel_facebook_login_receipts"
     ],
     "components": {
         "back": "back",
