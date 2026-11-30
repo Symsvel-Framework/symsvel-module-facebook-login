@@ -57,6 +57,8 @@ function snapshot(string $root, array $facebook): array
         dirname($root).'/app/src/lib/modules/facebook-login/ProfileSecurity.svelte',
         dirname($root).'/app/src/lib/translations/facebook-login/en.ts',
         dirname($root).'/app/src/lib/translations/facebook-login/fr.ts',
+        dirname($root).'/bo/src/lib/modules/facebook-login/README.md',
+        dirname($root).'/bo/src/lib/modules/facebook-login/index.ts',
         dirname($root).'/bo/src/lib/translations/facebook-login/en.ts',
         dirname($root).'/bo/src/lib/translations/facebook-login/fr.ts',
         dirname($root).'/bo/src/lib/translations/google-login/en.ts',
