@@ -5,9 +5,7 @@
     "tables": [],
     "components": {
         "back": "back",
-        "bo": "bo",
-        "app": "app",
-        "front": "front"
+        "app": "app"
     },
     "documentation": {
         "dev": "docs/dev",

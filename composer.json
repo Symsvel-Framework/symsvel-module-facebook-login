@@ -2,10 +2,11 @@
     "name": "symsvel-framework/module-facebook-login",
     "description": "SymSvel module FacebookLogin",
     "type": "symfony-bundle",
-    "license": "proprietary",
+    "license": "MIT",
     "require": {
         "php": ">=8.4",
-        "symfony/framework-bundle": "^8.1"
+        "symfony/framework-bundle": "^8.1",
+        "symfony/http-client": "^8.1"
     },
     "autoload": {
         "psr-4": {
@@ -31,7 +32,9 @@
             "manifest": "module.json"
         },
         "branch-alias": {
-            "dev-main": "1.0.x-dev"
+            "dev-main": "1.0.x-dev",
+            "dev-dev": "1.0.x-dev",
+            "dev-feat/initial-architecture": "1.0.x-dev"
         }
     }
 }

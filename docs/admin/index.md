@@ -1,3 +1,7 @@
-# FacebookLogin
+# Facebook Login
 
-Documentation admin.
+## FR
+Module non opérationnel dans ce lot. Pour les futurs CT, créer une application Meta Developers distincte, configurer Facebook Login web, ajouter le compte de test au rôle autorisé et enregistrer exactement le callback HTTPS de l'App : /facebook-login/callback. Ne jamais transmettre l'App Secret dans une conversation, un commit ou une URL publique. Les paramètres BO ne sont pas encore disponibles. Vérifier les exigences de revue Meta avant publication.
+
+## EN
+Not operational in this milestone. For future crash tests, create a separate Meta developer app, configure web login, authorize the tester and register the exact HTTPS App callback. Never share the App Secret. Admin settings and production approval are pending.
