@@ -87,6 +87,72 @@ final class FacebookAttemptStoreTest extends TestCase
         }
     }
 
+    public function testGrantBoundToSpentStateProofOwnerConfigurationAndExpiry(): void
+    {
+        $attempt = $this->store->start($this->proof, $this->fingerprint, '127.0.0.1', $this->now);
+        self::assertNotNull($attempt);
+        $hash = str_repeat('b', 64);
+        $bind = fn () => $this->store->bindGrant($attempt->state, $this->proof, $this->fingerprint, 7, $hash, $this->now);
+        self::assertNull($this->db->transactional($bind));
+        self::assertTrue($this->store->consume($attempt->state, $this->proof, $this->fingerprint, $this->now));
+        $this->db->transactional(function () use ($attempt, $hash, $bind): void {
+            self::assertNull($this->store->bindGrant($attempt->state, str_repeat('q', 43), $this->fingerprint, 7, $hash, $this->now));
+            self::assertNull($this->store->bindGrant($attempt->state, $this->proof, str_repeat('c', 64), 7, $hash, $this->now));
+            $ref = $bind();
+            self::assertNotNull($ref);
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $ref);
+            self::assertNull($bind());
+            self::assertSame($hash, $this->store->grantIdentity($ref, 7, $this->fingerprint, $this->now));
+            self::assertNull($this->store->grantIdentity($ref, 8, $this->fingerprint, $this->now));
+            self::assertNull($this->store->grantIdentity($ref, 7, str_repeat('c', 64), $this->now));
+            self::assertNull($this->store->grantIdentity($ref, 7, $this->fingerprint, $this->now->modify('+300 seconds')));
+            $this->store->eraseOwner(7);
+            self::assertNull($this->store->grantIdentity($ref, 7, $this->fingerprint, $this->now));
+        });
+        self::assertFalse($this->store->consume($attempt->state, $this->proof, $this->fingerprint, $this->now));
+    }
+
+    public function testLinkCannotBecomeLoginGrantAndCompletionRollsBack(): void
+    {
+        $attempt = $this->store->start($this->proof, $this->fingerprint, '127.0.0.1', $this->now, 'link', 7);
+        self::assertNotNull($attempt);
+        $hash = str_repeat('b', 64);
+        $finish = fn () => $this->store->finishLink($attempt->state, $this->proof, $this->fingerprint, 7, $hash, $this->now);
+        self::assertFalse($this->db->transactional($finish));
+        self::assertTrue($this->store->consume($attempt->state, $this->proof, $this->fingerprint, $this->now, 'link', 7));
+        try {
+            $this->db->transactional(function () use ($attempt, $hash, $finish): void {
+                self::assertNull($this->store->bindGrant($attempt->state, $this->proof, $this->fingerprint, 7, $hash, $this->now));
+                self::assertFalse($this->store->finishLink($attempt->state, $this->proof, $this->fingerprint, 8, $hash, $this->now));
+                self::assertTrue($finish());
+                throw new \DomainException('Failed association.');
+            });
+            self::fail('Rollback expected.');
+        } catch (\DomainException) {
+            self::assertTrue($this->db->transactional($finish));
+            self::assertFalse($this->db->transactional($finish));
+        }
+        $ref = $this->db->fetchOne('SELECT state_hash FROM symsvel_facebook_login_attempts');
+        self::assertNull($this->db->transactional(fn () => $this->store->grantIdentity($ref, 7, $this->fingerprint, $this->now)));
+    }
+
+    public function testGrantOperationsRequireOwnerTransaction(): void
+    {
+        foreach ([
+            fn () => $this->store->bindGrant($this->proof, $this->proof, $this->fingerprint, 7, $this->fingerprint, $this->now),
+            fn () => $this->store->grantIdentity($this->fingerprint, 7, $this->fingerprint, $this->now),
+            fn () => $this->store->finishLink($this->proof, $this->proof, $this->fingerprint, 7, $this->fingerprint, $this->now),
+            fn () => $this->store->eraseOwner(7),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('Owner transaction required.');
+            } catch (\LogicException) {
+                self::assertFalse($this->db->isTransactionActive());
+            }
+        }
+    }
+
     public function testFlowSpendsStateBeforeRemoteFailureAndRejectsRevisionChange(): void
     {
         $calls = 0;

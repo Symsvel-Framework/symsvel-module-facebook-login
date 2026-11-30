@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Module\FacebookLogin\Authorization;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use SymSvel\Module\FacebookLogin\OAuth\FacebookAuthorization;
 
@@ -92,6 +93,73 @@ final readonly class FacebookAttemptStore
             $params[] = $userId;
         }
         return $this->db->executeStatement($sql, $params) === 1;
+    }
+
+    /** Called after verified Meta exchange, under the native App owner and Settings locks. */
+    public function bindGrant(#[\SensitiveParameter] string $state, #[\SensitiveParameter] string $proof, string $configuration, int $userId, string $identityHash, \DateTimeImmutable $now): ?string
+    {
+        $this->requireOwnerTransaction();
+        if (!self::valid($proof, $configuration, 'login', null) || !self::validGrantInput($state, $identityHash, $userId)) {
+            return null;
+        }
+        $key = $this->digest('state', $state);
+        $stamp = $now->getTimestamp();
+        $changed = $this->db->executeStatement(
+            'UPDATE '.self::TABLE.' SET user_id = ?, grant_subject_hash = ?, expires_at = ? WHERE state_hash = ? AND proof_hash = ? AND configuration_hash = ? AND mode = ? AND user_id IS NULL AND consumed_at IS NOT NULL AND grant_subject_hash IS NULL AND expires_at > ?',
+            [$userId, $identityHash, $stamp + self::TTL, $key, $this->digest('proof', $proof), $configuration, 'login', $stamp],
+        );
+        return $changed === 1 ? $key : null;
+    }
+
+    /** Read-only grant revalidation; Auth owns the session/2FA replay policy. */
+    public function grantIdentity(string $reference, int $userId, string $configuration, \DateTimeImmutable $now): ?string
+    {
+        $this->requireOwnerTransaction();
+        if ($userId < 1 || !preg_match('/^[a-f0-9]{64}$/D', $reference) || !preg_match('/^[a-f0-9]{64}$/D', $configuration)) {
+            return null;
+        }
+        $sql = 'SELECT grant_subject_hash FROM '.self::TABLE.' WHERE state_hash = ? AND user_id = ? AND configuration_hash = ? AND mode = ? AND consumed_at IS NOT NULL AND expires_at > ?';
+        if (!$this->db->getDatabasePlatform() instanceof SQLitePlatform) {
+            $sql .= ' FOR UPDATE';
+        }
+        $value = $this->db->fetchOne($sql, [$reference, $userId, $configuration, 'login', $now->getTimestamp()]);
+        return is_string($value) && preg_match('/^[a-f0-9]{64}$/D', $value) ? $value : null;
+    }
+
+    /** One completion per spent link, inside the confirmed local credential transaction. */
+    public function finishLink(#[\SensitiveParameter] string $state, #[\SensitiveParameter] string $proof, string $configuration, int $userId, string $identityHash, \DateTimeImmutable $now): bool
+    {
+        $this->requireOwnerTransaction();
+        if (!self::valid($proof, $configuration, 'link', $userId) || !self::validGrantInput($state, $identityHash, $userId)) {
+            return false;
+        }
+        return $this->db->executeStatement(
+            'UPDATE '.self::TABLE.' SET grant_subject_hash = ? WHERE state_hash = ? AND proof_hash = ? AND configuration_hash = ? AND user_id = ? AND mode = ? AND consumed_at IS NOT NULL AND grant_subject_hash IS NULL AND expires_at > ?',
+            [$identityHash, $this->digest('state', $state), $this->digest('proof', $proof), $configuration, $userId, 'link', $now->getTimestamp()],
+        ) === 1;
+    }
+
+    /** Caller owns the local account transaction, including native session revocation if required. */
+    public function eraseOwner(int $userId): void
+    {
+        $this->requireOwnerTransaction();
+        if ($userId < 1) {
+            throw new \InvalidArgumentException('Invalid Facebook owner.');
+        }
+        $this->db->delete(self::TABLE, ['user_id' => $userId]);
+    }
+
+    private function requireOwnerTransaction(): void
+    {
+        if (!$this->db->isTransactionActive()) {
+            throw new \LogicException('Facebook grant operation requires the owner transaction.');
+        }
+    }
+
+    private static function validGrantInput(string $state, string $identityHash, int $userId): bool
+    {
+        return $userId > 0 && preg_match('/^[A-Za-z0-9_-]{43}$/D', $state) === 1
+            && preg_match('/^[a-f0-9]{64}$/D', $identityHash) === 1;
     }
 
     public function cleanup(\DateTimeImmutable $now, int $limit = 100): int

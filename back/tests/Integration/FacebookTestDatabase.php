@@ -11,6 +11,7 @@ use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261130090000;
 use DoctrineMigrations\Version20261130090001;
+use DoctrineMigrations\Version20261130090002;
 use Psr\Log\NullLogger;
 
 /** Test-only helper; never drop an existing application table. */
@@ -62,10 +63,12 @@ final class FacebookTestDatabase
         }
         require_once dirname(__DIR__, 3).'/Migration/Version20261130090000.php';
         require_once dirname(__DIR__, 3).'/Migration/Version20261130090001.php';
+        require_once dirname(__DIR__, 3).'/Migration/Version20261130090002.php';
         $schema = new Schema();
         foreach (self::MIGRATIONS as $migration) {
             (new $migration($db, new NullLogger()))->up($schema);
         }
+        (new Version20261130090002($db, new NullLogger()))->up($schema);
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) {
             $db->executeStatement($sql);
             foreach (self::MIGRATIONS as $table => $migration) {
