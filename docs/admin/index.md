@@ -53,3 +53,5 @@ FR : lors d'une rotation du secret Meta, une signature antérieure est refusée 
 
 ## Retrait / Removal
 FR : dissocier les comptes via le profil natif, désactiver Facebook Login, arrêter les écritures et les callbacks Meta, laisser expirer les reçus encore valides. `facebook-login.removal.linked_accounts` = associations restantes ; `facebook-login.removal.enabled` = fournisseur encore actif ; `facebook-login.removal.active_receipts` = reçus non expirés. Ne pas supprimer manuellement les tables ni contourner la garde. Retrait via CLI native après validation/publication. EN: unlink all accounts using native profile, disable Facebook Login, quiesce writes and Meta callbacks, wait for outstanding receipts to expire. Diagnostic codes above indicate remaining links, enabled provider or unexpired receipts respectively. Do not bypass the guard or manually drop tables. Native CLI removal only after publication and validation.
+
+FR : maintenir les horloges Back synchronisées (NTP) sur tous les workers ; une autorisation expirée pendant une attente doit être relancée. EN: keep all Back worker clocks synchronized; restart an authorization that expires while waiting.

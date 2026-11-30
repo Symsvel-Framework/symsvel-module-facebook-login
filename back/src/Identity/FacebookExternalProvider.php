@@ -9,6 +9,7 @@ use SymSvel\Module\Auth\Identity\ExternalAppGrant;
 use SymSvel\Module\Auth\Identity\ExternalAppIdentityProvider;
 use SymSvel\Module\Auth\Identity\TransactionalPrincipalStatus;
 use SymSvel\Module\Auth\Token\TokenSubject;
+use Symfony\Component\Clock\ClockInterface;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAuthorizationFlow;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettings;
@@ -23,6 +24,7 @@ final readonly class FacebookExternalProvider implements ExternalAppIdentityProv
         private FacebookAuthorizationFlow $flow,
         private FacebookAttemptStore $attempts,
         private FacebookIdentityStore $identities,
+        private ClockInterface $clock,
     ) {}
 
     public function providerId(): string
@@ -39,6 +41,7 @@ final readonly class FacebookExternalProvider implements ExternalAppIdentityProv
         if ($snapshot === null) {
             return null;
         }
+        $now = max($now, $this->clock->now());
         $identity = $this->flow->complete($snapshot->configuration, $snapshot->revision(), $state, $browserProof, $code, $now);
         if ($identity === null) {
             return null;
@@ -63,6 +66,7 @@ final readonly class FacebookExternalProvider implements ExternalAppIdentityProv
                 if ($association === null || $association['user_id'] !== $owner) {
                     return null;
                 }
+                $now = max($now, $this->clock->now());
                 $reference = $this->attempts->bindGrant($state, $browserProof, $fingerprint, $owner, $hash, $now, $association['linked_at']);
                 return $reference === null ? null : new ExternalAppGrant('facebook', $subject, $reference);
             });
@@ -81,7 +85,11 @@ final readonly class FacebookExternalProvider implements ExternalAppIdentityProv
         if ($snapshot === null) {
             return false;
         }
+        $now = max($now, $this->clock->now());
         $hash = $this->attempts->grantIdentity($reference, $subject->id, $snapshot->fingerprint(), $now);
-        return $hash !== null && $this->identities->ownerByHash($hash, true) === $subject->id;
+        if ($hash === null || $this->identities->ownerByHash($hash, true) !== $subject->id) return false;
+        // The grant and identity are locked. Check expiry again before Auth emits a session.
+        return $this->attempts->grantIdentity($reference, $subject->id, $snapshot->fingerprint(),
+            max($now, $this->clock->now())) === $hash;
     }
 }

@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use SymSvel\Module\Auth\Token\DbalTokenStore;
 use SymSvel\Module\Auth\Token\TokenSubject;
+use Symfony\Component\Clock\ClockInterface;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
 use SymSvel\Module\FacebookLogin\Identity\FacebookIdentityStore;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettings;
@@ -25,6 +26,7 @@ final readonly class FacebookNotificationProcessor
         private FacebookAttemptStore $attempts,
         private FacebookCallbackReceipts $receipts,
         private FacebookRevocationFence $fences,
+        private ClockInterface $clock,
     ) {}
 
     /** A null result is not an acknowledgment. Caller must allow a retry or manual treatment. */
@@ -35,6 +37,7 @@ final readonly class FacebookNotificationProcessor
         }
         $snapshot = $this->settings->notification();
         if ($snapshot === null) return null;
+        $now = max($now, $this->clock->now());
         $event = FacebookSignedRequest::verify($signedRequest, $snapshot->configuration->appId, $snapshot->configuration->secret(), $now, 86400);
         if ($event === null) return null;
         $hash = FacebookIdentityStore::scopedKey($event->appId, $event->subject);
@@ -45,13 +48,21 @@ final readonly class FacebookNotificationProcessor
                 $mutate = function () use ($event, $hash, $expected, $fingerprint, $now): ?string {
                     $current = $this->settings->notification(true);
                     if ($current === null || !hash_equals($fingerprint, $current->fingerprint())) return null;
+                    $now = max($now, $this->clock->now());
+                    if ($event->issuedAt < $now->getTimestamp() - 86400) return null;
                     // Shared across notification kinds, including after rotation: never execute an old envelope twice.
-                    if ($this->receipts->hasEvent($event)) return $this->receipts->existing($event, $now);
+                    if ($this->receipts->hasEvent($event)) {
+                        $now = max($now, $this->clock->now());
+                        if ($event->issuedAt < $now->getTimestamp() - 86400) return null;
+                        return $this->receipts->existing($event, $now);
+                    }
                     $association = $this->identities->association($hash, true);
                     if ($association !== null && $association['user_id'] !== $expected) {
                         // A different owner appeared while the locks were acquired; retry from the beginning.
                         return null;
                     }
+                    $now = max($now, $this->clock->now());
+                    if ($event->issuedAt < $now->getTimestamp() - 86400) return null;
                     if ($association !== null && $association['linked_at'] <= $event->issuedAt) {
                         if (!$this->identities->detach($hash, $association['user_id'])) {
                             throw new \DomainException('Association changed concurrently.');

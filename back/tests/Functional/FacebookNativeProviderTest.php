@@ -78,6 +78,7 @@ final class FacebookNativeProviderTest extends TestCase
     private SettingManager $manager;
     private UserIdentityProvider $status;
     private \DateTimeImmutable $now;
+    private \Symfony\Component\Clock\MockClock $clock;
     private const PROOF = 'ppppppppppppppppppppppppppppppppppppppppppp';
 
     protected function setUp(): void
@@ -128,6 +129,7 @@ final class FacebookNativeProviderTest extends TestCase
         $this->attempts = new FacebookAttemptStore($this->db, str_repeat('s', 32));
         $this->identities = new FacebookIdentityStore($this->db);
         $this->now = new \DateTimeImmutable('@2000');
+        $this->clock = new \Symfony\Component\Clock\MockClock($this->now);
     }
 
     protected function tearDown(): void
@@ -171,7 +173,7 @@ final class FacebookNativeProviderTest extends TestCase
     private function provider(string $subject = '456'): FacebookExternalProvider
     {
         return new FacebookExternalProvider($this->db, $this->status, $this->settings,
-            $this->flow($subject), $this->attempts, $this->identities);
+            $this->flow($subject), $this->attempts, $this->identities, $this->clock);
     }
 
     private function state(int $offset = 0): string
@@ -226,7 +228,7 @@ final class FacebookNativeProviderTest extends TestCase
         };
         $confirmation = new AppCredentialConfirmation($access, $tokens, $owners, new PasswordResetLimiter($this->db, str_repeat('k', 32)), [$factor]);
         $makeProfile = fn () => new FacebookProfile(new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens,
-            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), new FacebookRevocationFence($this->db));
+            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), new FacebookRevocationFence($this->db), $this->clock);
         $issuer = new TokenIssuer($tokens, new TokenFactory());
         $session = $issuer->issue(new TokenSubject('app', 1), $this->now)->access->raw;
         $other = $issuer->issue(new TokenSubject('app', 2), $this->now)->access->raw;
@@ -336,7 +338,7 @@ final class FacebookNativeProviderTest extends TestCase
         $access = new AccessTokenVerifier($tokens);
         $confirmation = new AppCredentialConfirmation($access, $tokens, $owners, new PasswordResetLimiter($this->db, str_repeat('k', 32)));
         $profile = new FacebookProfile(new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens,
-            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), new FacebookRevocationFence($this->db));
+            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), new FacebookRevocationFence($this->db), $this->clock);
         $controller = new FacebookProfileController(new TrustedAppOrigin('prod', 'https://app.example.test'), $profile);
         $issuer = new TokenIssuer($tokens, new TokenFactory());
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -383,7 +385,7 @@ final class FacebookNativeProviderTest extends TestCase
         $fences = new FacebookRevocationFence($this->db);
         $receipts = new FacebookCallbackReceipts($this->db, str_repeat('s', 32));
         $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
-            $this->identities, $this->attempts, $receipts, $fences);
+            $this->identities, $this->attempts, $receipts, $fences, $this->clock);
         $now = $this->now->modify('+10 seconds');
         $raw = $this->signedNotification('456', $now->getTimestamp());
         self::assertNull($processor->process('invalid', $now));
@@ -407,7 +409,7 @@ final class FacebookNativeProviderTest extends TestCase
         self::assertNotNull($processor->process($old, $now->modify('+21 seconds')));
         self::assertTrue($this->identities->hasIdentity(1));
         $rotated = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
-            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('t', 32)), $fences);
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('t', 32)), $fences, $this->clock);
         self::assertNull($rotated->process($raw, $now->modify('+21 seconds')));
         self::assertTrue($this->identities->hasIdentity(1));
     }
@@ -420,7 +422,7 @@ final class FacebookNativeProviderTest extends TestCase
         $fences = new FacebookRevocationFence($this->db);
         $tokens = new DbalTokenStore($this->db);
         $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
-            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)), $fences);
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)), $fences, $this->clock);
         $old = $this->attempts->start(self::PROOF, $snapshot->fingerprint(), '127.0.0.1', $this->now, 'link', 1);
         self::assertNotNull($old);
         $now = $this->now->modify('+10 seconds');
@@ -449,7 +451,7 @@ final class FacebookNativeProviderTest extends TestCase
         $session = (new TokenIssuer($tokens, new TokenFactory()))->issue(new TokenSubject('app', 1), $this->now)->access->raw;
         $fences = new FacebookRevocationFence($this->db);
         $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
-            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)), $fences);
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)), $fences, $this->clock);
         $at = $this->now->modify('+10 seconds');
         $calls = 0;
         $http = new MockHttpClient(function () use (&$calls, $processor, $at): MockResponse {
@@ -470,7 +472,7 @@ final class FacebookNativeProviderTest extends TestCase
             new PasswordResetLimiter($this->db, str_repeat('k', 32)), []);
         $makeProfile = fn (FacebookAuthorizationFlow $flow) => new FacebookProfile(
             new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens, $this->settings, $this->attempts,
-            $flow, $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), $fences);
+            $flow, $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), $fences, $this->clock);
         $profile = $makeProfile(new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http)));
         $url = $profile->start($session, self::PROOF, '127.0.0.1', $this->now);
         self::assertNotNull($url);
@@ -514,7 +516,7 @@ final class FacebookNativeProviderTest extends TestCase
         $tokens = new DbalTokenStore($this->db);
         $receipts = new FacebookCallbackReceipts($this->db, str_repeat('s', 32));
         $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
-            $this->identities, $this->attempts, $receipts, new FacebookRevocationFence($this->db));
+            $this->identities, $this->attempts, $receipts, new FacebookRevocationFence($this->db), $this->clock);
         $old = $this->signedNotification('456', $this->now->getTimestamp());
         $receipt = $processor->process($old, $this->now);
         self::assertNotNull($receipt);
@@ -533,6 +535,62 @@ final class FacebookNativeProviderTest extends TestCase
         self::assertTrue($this->identities->hasIdentity(1));
     }
 
+    public function testExpiredAttemptCannotBindAfterDelayedMetaExchange(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $state = $this->state();
+        $calls = 0;
+        $http = new MockHttpClient(function () use (&$calls): MockResponse {
+            ++$calls;
+            if ($calls === 1) {
+                $this->clock->sleep(301);
+                return new MockResponse('{"access_token":"fixture","token_type":"bearer"}');
+            }
+            if ($calls === 2) {
+                return new MockResponse(json_encode(['data' => ['app_id' => '123', 'type' => 'USER', 'is_valid' => true,
+                    'user_id' => '456', 'expires_at' => 3000, 'data_access_expires_at' => 4000,
+                    'scopes' => ['public_profile', 'email']]], JSON_THROW_ON_ERROR));
+            }
+            return new MockResponse('{"id":"456"}');
+        });
+        $provider = new FacebookExternalProvider($this->db, $this->status, $this->settings,
+            new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http)), $this->attempts, $this->identities, $this->clock);
+        self::assertNull($provider->redeem('code', $state, self::PROOF, $this->now));
+        self::assertSame(3, $calls);
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts WHERE grant_subject_hash IS NOT NULL'));
+        self::assertTrue($this->identities->hasIdentity(1));
+    }
+
+    public function testExpiredGrantCannotUseStaleAuthRequestTime(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $provider = $this->provider();
+        $grant = $provider->redeem('code', $this->state(), self::PROOF, $this->now);
+        self::assertNotNull($grant);
+        $this->clock->sleep(301);
+        self::assertFalse($this->db->transactional(function () use ($provider, $grant): bool {
+            self::assertTrue($this->status->lockActive($grant->subject));
+            return $provider->allows($grant->subject, $grant->reference, $this->now);
+        }));
+    }
+
+    public function testExpiredNotificationCannotUseStaleRequestTime(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $tokens = new DbalTokenStore($this->db);
+        $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)),
+            new FacebookRevocationFence($this->db), $this->clock);
+        $raw = $this->signedNotification('456', $this->now->getTimestamp());
+        $this->clock->sleep(86401);
+        self::assertNull($processor->process($raw, $this->now));
+        self::assertTrue($this->identities->hasIdentity(1));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_receipts'));
+    }
+
     public function testMetaHttpNotificationsAndBilingualStatusWithoutIdentityDisclosure(): void
     {
         $this->user(1);
@@ -540,7 +598,7 @@ final class FacebookNativeProviderTest extends TestCase
         $tokens = new DbalTokenStore($this->db);
         $receipts = new FacebookCallbackReceipts($this->db, str_repeat('s', 32));
         $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
-            $this->identities, $this->attempts, $receipts, new FacebookRevocationFence($this->db));
+            $this->identities, $this->attempts, $receipts, new FacebookRevocationFence($this->db), $this->clock);
         $translator = new Translator('en');
         $translator->addLoader('array', new ArrayLoader());
         $translator->setFallbackLocales(['en']);
@@ -600,7 +658,7 @@ final class FacebookNativeProviderTest extends TestCase
         $tokens = new DbalTokenStore($this->db);
         $issuer = new TokenIssuer($tokens, new TokenFactory());
         $provider = new FacebookExternalProvider($this->db, $owners, $this->settings,
-            $this->flow('456', 4), $this->attempts, $this->identities);
+            $this->flow('456', 4), $this->attempts, $this->identities, $this->clock);
         $providers = new ExternalAppProviders([$provider]);
         $factor = new TwoFactorManager($this->db, $this->manager, new TotpService(),
             new SecretCipher('fixture-totp-crypto'), new RecoveryCodeService(), $owners, $issuer, $providers);

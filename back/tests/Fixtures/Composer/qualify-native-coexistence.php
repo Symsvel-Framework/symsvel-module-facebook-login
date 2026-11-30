@@ -90,6 +90,7 @@ try {
     $gc = $gs->current();
     check($fc !== null && $gc !== null, 'Independent native configurations required');
     $now = new DateTimeImmutable('2026-11-30T10:00:00Z');
+    $clock = new \Symfony\Component\Clock\MockClock($now);
     $activity = $now->modify('-13 months');
     $tokens = new DbalTokenStore($db);
     $revoker = new TokenSessionRevoker($tokens);
@@ -140,7 +141,7 @@ try {
         public function __construct(private array $claims) {}
         public function verify(string $jwt, string $clientId): ?array { return $this->claims; }
     };
-    $fp = new FacebookExternalProvider($db, $owners, $fs, new FacebookAuthorizationFlow($fa, new FacebookOAuthClient($fbHttp)), $fa, $fi);
+    $fp = new FacebookExternalProvider($db, $owners, $fs, new FacebookAuthorizationFlow($fa, new FacebookOAuthClient($fbHttp)), $fa, $fi, $clock);
     $gp = new GoogleExternalProvider($gs, $ga, new GoogleOidcClient($googleHttp, $verifier),
         new GoogleAccountResolver($db, $gi, $users, $mailboxes, $owners), $gi);
     $providers = new ExternalAppProviders([$gp, $fp]);
@@ -164,7 +165,7 @@ try {
     $payload = $encode(json_encode(['algorithm' => 'HMAC-SHA256', 'user_id' => '456', 'issued_at' => $now->getTimestamp()], JSON_THROW_ON_ERROR));
     $signed = $encode(hash_hmac('sha256', $payload, str_repeat('a', 32), true)).'.'.$payload;
     $processor = new FacebookNotificationProcessor($db, $tokens, new InactiveUsers($db), $fs, $fi, $fa,
-        new FacebookCallbackReceipts($db, str_repeat('s', 32)), new FacebookRevocationFence($db));
+        new FacebookCallbackReceipts($db, str_repeat('s', 32)), new FacebookRevocationFence($db), $clock);
     check($processor->process($signed, $now) !== null, 'Signed Facebook notification failed');
     check(!$fi->hasIdentity($first) && $gi->hasIdentity($first), 'Facebook deletion must preserve the Google association');
     check($fi->hasIdentity($other) && $gi->hasIdentity($other), 'Other owner must remain unaffected');
