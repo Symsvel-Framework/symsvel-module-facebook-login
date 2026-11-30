@@ -57,3 +57,5 @@ Correctif 4A : run 46406186927 invalide avant lancement des jobs, workflow recon
 4A : CI verte, run 46407277226 (6/6). Lot 4B.1 : scénario Auth/TwoFactor réel ajouté, CI à qualifier ; transport Meta toujours simulé. EN: native Back CI passed, real Auth/TwoFactor service scenario added, pending QA; no live Meta test yet.
 
 Correctif 4B.1 : validation Composer stricte conservée, référence TwoFactor contrôlée dans le lock CI. Nouvelle CI requise. EN: strict Composer validation retained; CI checks the resolved TwoFactor reference. Fresh QA required.
+
+Correctif 4B.1 bis : échec d'authentification GitHub en résolution Composer (run 46408212378), driver Git natif et jeton CI en lecture dans les fixtures. CI complète à revalider. EN: GitHub authentication failure during resolution; CI-only Git transport and read token. Full QA pending.

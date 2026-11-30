@@ -9,6 +9,8 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -21,7 +23,14 @@ jobs:
       - run: composer validate --no-check-lock --strict
       # Temporary CI aliases until the common Auth and Settings contracts land in dev.
       - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev' 'symsvel-framework/module-auth:dev-feat/external-app-login as dev-dev' 'symsvel-framework/module-users:dev-feat/app-credential-confirmation as dev-dev'
-      - run: composer install --no-interaction --prefer-dist
+      - name: Install Composer dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          php back/tests/Fixtures/Composer/use-public-git.php composer.json
+          composer install --no-interaction --prefer-dist
       - name: Verify qualified TwoFactor revision
         run: |
           php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "21a53b0fbf192651b8d3ba22b5439861626ef998") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
@@ -77,7 +86,14 @@ jobs:
           extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl, sodium
       # Temporary CI aliases until the common Auth and Settings contracts land in dev.
       - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev' 'symsvel-framework/module-auth:dev-feat/external-app-login as dev-dev' 'symsvel-framework/module-users:dev-feat/app-credential-confirmation as dev-dev'
-      - run: composer install --no-interaction --prefer-dist
+      - name: Install Composer dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          php back/tests/Fixtures/Composer/use-public-git.php composer.json
+          composer install --no-interaction --prefer-dist
       - name: Verify qualified TwoFactor revision
         run: |
           php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "21a53b0fbf192651b8d3ba22b5439861626ef998") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
@@ -119,6 +135,7 @@ jobs:
           rm "$target/composer.lock"
           php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
           php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --prepare "$head"
+          php back/tests/Fixtures/Composer/use-public-git.php "$target/composer.json"
           composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
           php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head"
           composer --working-dir="$target" audit --locked
