@@ -234,10 +234,18 @@ final class FacebookNativeProviderTest extends TestCase
         $later = $this->now->modify('+183 seconds');
         self::assertSame(['enabled' => false, 'linked' => true], $profile->status($session, $later));
         self::assertFalse($profile->unlink($session, $password, null, $ip, $later));
-        self::assertTrue($profile->unlink($session, $password, '123456', $ip, $later->modify('+1 second')));
+        // A failed factor still reserves the native sensitive-action quota.
+        // A correct factor cannot bypass the same 30-second owner / 10-second IP bucket.
+        self::assertFalse($profile->unlink($session, $password, '123456', $ip, $later->modify('+1 second')));
+        self::assertTrue($this->identities->hasIdentity(1));
+        self::assertNotNull($access->verify($session, 'app', $later->modify('+1 second')));
+
+        // Advance the injected clock beyond both fixed windows; no sleep or quota reset.
+        $unlinkAt = $later->modify('+31 seconds');
+        self::assertTrue($profile->unlink($session, $password, '123456', $ip, $unlinkAt));
         self::assertFalse($this->identities->hasIdentity(1));
-        self::assertNull($access->verify($session, 'app', $later));
-        self::assertNotNull($access->verify($other, 'app', $later));
+        self::assertNull($access->verify($session, 'app', $unlinkAt));
+        self::assertNotNull($access->verify($other, 'app', $unlinkAt));
     }
 
     public function testNativeOwnerGuardAndErasureCascade(): void
