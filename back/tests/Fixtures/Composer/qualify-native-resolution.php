@@ -71,6 +71,10 @@ if ($mode === '--prepare') {
         'type' => 'vcs',
         'url' => 'https://github.com/Symsvel-Framework/symsvel-module-tracking.git',
     ];
+    // Predeclare the exact official fallback after both isolated path repositories.
+    $manifest['repositories']['module-facebook-login-dev'] = [
+        'type' => 'vcs', 'url' => 'https://github.com/Symsvel-Framework/symsvel-module-facebook-login.git',
+    ];
     file_put_contents($target.'/composer.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
     exit(0);
 }

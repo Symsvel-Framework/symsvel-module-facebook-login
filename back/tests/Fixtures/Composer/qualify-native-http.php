@@ -54,8 +54,8 @@ function checkResponse(\App\Kernel $kernel, string $path, string $origin, string
 try {
     $kernel->boot();
     $db = $kernel->getContainer()->get('doctrine')->getConnection();
-    $receipts = (new ModuleMigrationRegistry())->read($root);
-    foreach (['20261130090000', '20261130090001', '20261130090002', '20261130090003', '20261130090004', '20261130090005'] as $version) {
+    $receipts = (new ModuleMigrationRegistry())->read(dirname($root));
+    foreach (['20261130090000', '20261130090001', '20261130090002', '20261130090003', '20261130090004', '20261130090005', '20261130100002'] as $version) {
         requireCondition(isset($receipts['facebook-login/Version'.$version.'.php']), 'Missing native Facebook migration receipt '.$version);
     }
     requireCondition($db->createSchemaManager()->tablesExist(['symsvel_facebook_login_attempts', 'symsvel_facebook_login_identities', 'symsvel_facebook_login_receipts', 'symsvel_facebook_login_fences', 'symsvel_settings', 'symsvel_users']), 'Missing migrated native tables');
@@ -67,12 +67,14 @@ try {
         requireCondition(isset($receipts['google-login/Version'.$version.'.php']), 'Missing native Google migration receipt '.$version);
     }
     $googleSettings = $db->fetchAllKeyValue("SELECT setting_key, value FROM symsvel_settings WHERE setting_key LIKE 'google-login.%'");
-    requireCondition(count($googleSettings) === 4 && ($googleSettings['google-login.enabled'] ?? null) === '0', 'Google must initialize independently disabled');
+    requireCondition(count($googleSettings) === 4 && (in_array('--after-reinstall', $argv, true) || ($googleSettings['google-login.enabled'] ?? null) === '0'), 'Google must initialize independently disabled');
     $trusted = 'https://app.qualification.test';
     $foreign = 'https://other.qualification.test';
     $proof = json_encode(['browser_proof' => str_repeat('a', 43)], JSON_THROW_ON_ERROR);
     checkResponse($kernel, '/apiopen/facebook-login/status', $trusted, '{}', 200, ['enabled' => false]);
-    checkResponse($kernel, '/apiopen/google-login/status', $trusted, '{}', 200, ['enabled' => false]);
+    if (!in_array('--after-reinstall', $argv, true)) {
+        checkResponse($kernel, '/apiopen/google-login/status', $trusted, '{}', 200, ['enabled' => false]);
+    }
     checkResponse($kernel, '/apiopen/facebook-login/status', $foreign, '{}', 403, ['error' => ['code' => 'forbidden']]);
     checkResponse($kernel, '/apiopen/facebook-login/start', $trusted, '{}', 400, ['error' => ['code' => 'invalid_request']]);
     checkResponse($kernel, '/apiopen/facebook-login/start', $trusted, $proof, 409, ['error' => ['code' => 'unavailable']]);

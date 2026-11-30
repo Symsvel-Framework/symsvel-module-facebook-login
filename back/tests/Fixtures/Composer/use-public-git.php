@@ -11,7 +11,7 @@ if (basename($path) !== 'composer.json' || !is_file($path) || is_link($path)) {
 $manifest = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
 $count = 0;
 foreach ($manifest['repositories'] ?? [] as $key => $repository) {
-    if (($repository['type'] ?? null) === 'vcs'
+    if ($key !== 'module-facebook-login-dev' && ($repository['type'] ?? null) === 'vcs'
         && preg_match('~^https://github\.com/Symsvel-Framework/symsvel-[a-z0-9-]+(?:\.git)?$~D', $repository['url'] ?? '')) {
         $manifest['repositories'][$key]['type'] = 'git';
         ++$count;

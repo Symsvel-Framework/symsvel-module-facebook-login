@@ -106,7 +106,7 @@ jobs:
 
   native-project-resolution:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,7 +114,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-back
-          ref: 0455b051b3ac836f680b59f189fd8cefefd6f9d7
+          ref: 185c4373f102fa707443b160aced84d9b2103251
           path: qualification-back
       - uses: actions/checkout@v4
         with:
@@ -122,6 +122,17 @@ jobs:
           ref: 326010de661b2f05eede83573620b15b6fd4ac7a
           path: qualification-google
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: d7969ca135a8252a3a7ae68cabb311a2801db539
+          path: qualification-app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: qualification-app/package-lock.json
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -138,7 +149,8 @@ jobs:
           trap 'rm -rf "$workspace"' EXIT
           target="$workspace/backend"
           google_source="$workspace/google-login"
-          mkdir -p "$target"
+          mkdir -p "$target" "$workspace/app"
+          git -C qualification-app archive HEAD | tar -x -C "$workspace/app"
           head="$(git rev-parse HEAD)"
           # The Settings ownership pass checks real paths. Nested module roots are ambiguous.
           # Preserve Git metadata for Composer's exact path-repository reference.
@@ -169,7 +181,7 @@ jobs:
           (
             cd "$target"
             php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
-            php bin/console symsvel:module:migrations:compile --source=composer --workspace="$target" --execute --no-interaction
+            php bin/console symsvel:module:migrations:compile --source=composer --workspace="$workspace" --execute --no-interaction
             php bin/console symsvel:settings:sync --no-interaction
           )
           php back/tests/Fixtures/Composer/qualify-native-http.php "$target"
@@ -178,6 +190,27 @@ jobs:
             php bin/console symsvel:facebook-login:cleanup --locale=fr --batch-size=1 --no-interaction
           )
           php back/tests/Fixtures/Composer/qualify-native-coexistence.php "$target"
+          (cd "$target" && php bin/console symsvel:module:sync --source=composer --no-interaction)
+          php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
+          before="$(sha256sum "$target/.symsvel/svelte-files.json" "$target/.symsvel/translation-sources.json")"
+          (cd "$target" && php bin/console symsvel:module:sync --source=composer --no-interaction)
+          test "$before" = "$(sha256sum "$target/.symsvel/svelte-files.json" "$target/.symsvel/translation-sources.json")"
+          php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
+          export PUBLIC_API_URL=http://localhost:4173
+          (cd "$workspace/app" && npm ci --no-audit --no-fund && npm run check && npm run build)
+          command -v sqlite3 || (sudo apt-get update -qq && sudo apt-get install -y sqlite3)
+          printf 'DATABASE_URL="%s"\n' "$DATABASE_URL" > "$target/.env.local"
+          php back/tests/Fixtures/Composer/qualify-native-transaction-refusal.php "$target"
+          php back/tests/Fixtures/Composer/qualify-native-transaction-removal.php "$target"
+          (cd "$target" && php bin/console debug:router --format=json --no-interaction > "$workspace/routes-after-removal.json")
+          php -r '$routes = json_decode(file_get_contents($argv[1]), true, 32, JSON_THROW_ON_ERROR); $google = 0; foreach (array_keys($routes) as $name) { if (str_starts_with($name, "symsvel_facebook_")) throw new RuntimeException("Facebook route survived removal"); if (str_starts_with($name, "symsvel_google_")) ++$google; } if ($google !== 6) throw new RuntimeException("Google routes changed");' "$workspace/routes-after-removal.json"
+          (cd "$workspace/app" && npm run check && npm run build)
+          php back/tests/Fixtures/Composer/qualify-native-transaction-reinstall.php "$target"
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head" "$google_source"
+          php back/tests/Fixtures/Composer/qualify-native-http.php "$target" --after-reinstall
+          php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
+          composer --working-dir="$target" audit --locked
+          (cd "$workspace/app" && npm run check && npm run build)
 
   app-integration:
     runs-on: ubuntu-24.04
