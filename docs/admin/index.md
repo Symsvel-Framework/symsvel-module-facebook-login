@@ -9,3 +9,6 @@ Not operational in this milestone. For future crash tests, create a separate Met
 Lot 2A : les tentatives expirent après cinq minutes. Aucun réglage ni bouton n'est encore disponible.
 
 Milestone 2A: attempts expire after five minutes; no administrator settings or login button are available yet.
+
+Lot 2D : le vérificateur des notifications Meta est disponible en interne. Ne pas renseigner d'URL de désautorisation ou suppression dans le tableau de bord avant l'intégration et les CT ; aucune route ni page de suivi n'est encore exposée. La politique de confidentialité devra expliquer comment demander la suppression des données.
+Milestone 2D: signed callback validation is internal only. Do not register callback URLs until integration and real tests are complete.
