@@ -19,6 +19,14 @@ use SymSvel\Module\Auth\Identity\AuthenticatedTokenResolver;
 use SymSvel\Module\Auth\Identity\ContextIdentityProvider;
 use SymSvel\Module\Auth\Identity\PasswordResetLimiter;
 use SymSvel\Module\Auth\Identity\AppFactorConfirmation;
+use SymSvel\Module\Auth\Identity\ExternalAppLogin;
+use SymSvel\Module\Auth\Identity\ExternalAppProviders;
+use SymSvel\Module\Auth\Identity\PasswordLogin;
+use SymSvel\Module\TwoFactor\Service\RecoveryCodeService;
+use SymSvel\Module\TwoFactor\Service\SecretCipher;
+use SymSvel\Module\TwoFactor\Service\TotpService;
+use SymSvel\Module\TwoFactor\Service\TwoFactorManager;
+use SymSvel\Module\TwoFactor\Service\TwoFactorSettingDefinitionProvider;
 use SymSvel\Module\Auth\Identity\SecondFactorChallenge;
 use SymSvel\Module\Auth\Identity\SecondFactorVerified;
 use SymSvel\Module\Auth\Schema\AuthTokenSchema;
@@ -90,6 +98,11 @@ final class FacebookNativeProviderTest extends TestCase
                 (new $class($this->db, new NullLogger()))->up($schema);
             }
         }
+        foreach (['20200101000900', '20261129110001'] as $version) {
+            require_once $root.'/vendor/symsvel-framework/module-two-factor/Migration/Version'.$version.'.php';
+            $class = 'DoctrineMigrations\\Version'.$version;
+            (new $class($this->db, new NullLogger()))->up($schema);
+        }
         foreach ($schema->toSql($this->db->getDatabasePlatform()) as $sql) {
             $this->db->executeStatement($sql);
         }
@@ -104,6 +117,7 @@ final class FacebookNativeProviderTest extends TestCase
         $registry->method('getManagerForClass')->willReturn($em);
         $definitions = new SettingRegistry([]);
         $definitions->registerOwned(new FacebookLoginSettingProvider(), 'facebook-login', new SettingKeyQualifier());
+        $definitions->registerOwned(new TwoFactorSettingDefinitionProvider(), 'two-factor', new SettingKeyQualifier());
         $this->manager = new SettingManager($definitions, new SettingRepository($registry), $em, new SettingSecretCipher('facebook-settings-fixture-secret'));
         foreach (['enabled' => '1', 'app_id' => '123', 'app_secret' => str_repeat('a', 32)] as $key => $value) {
             $this->manager->set('facebook-login.'.$key, $value);
@@ -138,15 +152,19 @@ final class FacebookNativeProviderTest extends TestCase
         $this->db->transactional(fn () => $this->identities->attach($identity, $id, $this->now));
     }
 
-    private function flow(string $subject = '456'): FacebookAuthorizationFlow
+    private function flow(string $subject = '456', int $exchanges = 1): FacebookAuthorizationFlow
     {
-        $http = new MockHttpClient([
+        $responses = [];
+        for ($i = 0; $i < $exchanges; ++$i) {
+            array_push($responses,
             new MockResponse('{"access_token":"fixture","token_type":"bearer"}'),
             new MockResponse(json_encode(['data' => ['app_id' => '123', 'type' => 'USER', 'is_valid' => true,
                 'user_id' => $subject, 'expires_at' => 3000, 'data_access_expires_at' => 4000,
                 'scopes' => ['public_profile', 'email']]], JSON_THROW_ON_ERROR)),
             new MockResponse(json_encode(['id' => $subject, 'email' => 'local1@example.org'], JSON_THROW_ON_ERROR)),
-        ]);
+            );
+        }
+        $http = new MockHttpClient($responses);
         return new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http));
     }
 
@@ -477,6 +495,85 @@ final class FacebookNativeProviderTest extends TestCase
         self::assertStringContainsString($en['receipt.unavailable'], $unknown->getContent());
         self::assertSame(404, $controller->status(Request::create('https://api.example.test/apiopen/facebook-login/deletion-status?code[]=x'))->getStatusCode());
         self::assertSame(503, $controller->status(Request::create('http://api.example.test/apiopen/facebook-login/deletion-status?code='.$code))->getStatusCode());
+    }
+
+    public function testNativeExternalLoginWithRealTotpAndOneUseRecoveryCode(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $this->manager->set('two-factor.app_required', '1');
+        $this->manager->flush();
+        $owners = new ContextIdentityProvider([$this->status]);
+        $tokens = new DbalTokenStore($this->db);
+        $issuer = new TokenIssuer($tokens, new TokenFactory());
+        $provider = new FacebookExternalProvider($this->db, $owners, $this->settings,
+            $this->flow('456', 4), $this->attempts, $this->identities);
+        $providers = new ExternalAppProviders([$provider]);
+        $factor = new TwoFactorManager($this->db, $this->manager, new TotpService(),
+            new SecretCipher('fixture-totp-crypto'), new RecoveryCodeService(), $owners, $issuer, $providers);
+        $login = new PasswordLogin($owners, $issuer, [$factor]);
+        $external = new ExternalAppLogin($login, $providers);
+        $count = fn (): int => (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_auth_access_tokens');
+        $begin = function (int $offset) use ($external): SecondFactorChallenge {
+            $now = $this->now->modify('+'.$offset.' seconds');
+            $state = $this->state($offset);
+            $challenge = $external->login('facebook', 'fixture-code', $state, self::PROOF, $now);
+            self::assertInstanceOf(SecondFactorChallenge::class, $challenge);
+            self::assertNull($external->login('facebook', 'fixture-code', $state, self::PROOF, $now));
+            return $challenge;
+        };
+
+        $first = $begin(0);
+        self::assertTrue($first->enrollmentRequired);
+        self::assertSame(0, $count());
+        $this->manager->set('facebook-login.enabled', '0');
+        $this->manager->flush();
+        $this->manager->set('facebook-login.enabled', '1');
+        $this->manager->flush();
+        self::assertNull($login->completeSecondFactor('app', $first->challenge,
+            self::fixtureTotp((string) $first->totpSecret, $this->now->getTimestamp()), $this->now));
+        self::assertSame(0, $count());
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT enabled FROM symsvel_2fa_accounts'));
+
+        $second = $begin(30);
+        $at = $this->now->modify('+30 seconds');
+        self::assertTrue($second->enrollmentRequired);
+        self::assertSame(0, $count());
+        $totp = self::fixtureTotp((string) $second->totpSecret, $at->getTimestamp());
+        $session = $login->completeSecondFactor('app', $second->challenge, $totp, $at);
+        self::assertNotNull($session);
+        self::assertCount(8, $session->recoveryCodes);
+        self::assertSame(1, $count());
+        self::assertNotNull((new AccessTokenVerifier($tokens))->verify($session->tokens->access->raw, 'app', $at));
+        self::assertNull($login->completeSecondFactor('app', $second->challenge, $totp, $at));
+
+        $third = $begin(60);
+        self::assertFalse($third->enrollmentRequired);
+        self::assertSame(1, $count());
+        $recovery = $session->recoveryCodes[0];
+        self::assertNotNull($login->completeSecondFactor('app', $third->challenge, $recovery, $this->now->modify('+60 seconds')));
+        self::assertSame(2, $count());
+        $fourth = $begin(90);
+        self::assertNull($login->completeSecondFactor('app', $fourth->challenge, $recovery, $this->now->modify('+90 seconds')));
+        self::assertSame(2, $count());
+        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_users'));
+    }
+
+    private static function fixtureTotp(string $secret, int $time): string
+    {
+        $bits = '';
+        foreach (str_split($secret) as $char) {
+            $bits .= str_pad(decbin((int) strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', $char)), 5, '0', STR_PAD_LEFT);
+        }
+        $key = '';
+        foreach (str_split($bits, 8) as $chunk) {
+            if (strlen($chunk) === 8) $key .= chr(bindec($chunk));
+        }
+        $counter = intdiv($time, 30);
+        $hash = hash_hmac('sha1', pack('N2', ($counter >> 32) & 0xFFFFFFFF, $counter & 0xFFFFFFFF), $key, true);
+        $offset = ord($hash[19]) & 0x0F;
+        $binary = unpack('Nvalue', substr($hash, $offset, 4))['value'] & 0x7FFFFFFF;
+        return str_pad((string) ($binary % 1000000), 6, '0', STR_PAD_LEFT);
     }
 
     public function testNativeOwnerGuardAndErasureCascade(): void
