@@ -12,3 +12,7 @@ Milestone 2A: attempts expire after five minutes; no administrator settings or l
 
 Lot 2D : le vérificateur des notifications Meta est disponible en interne. Ne pas renseigner d'URL de désautorisation ou suppression dans le tableau de bord avant l'intégration et les CT ; aucune route ni page de suivi n'est encore exposée. La politique de confidentialité devra expliquer comment demander la suppression des données.
 Milestone 2D: signed callback validation is internal only. Do not register callback URLs until integration and real tests are complete.
+
+## Lot 3A / Paramètres natifs
+Le groupe Facebook Login dans Settings déclare l'activation (désactivée par défaut), l'identifiant de l'application Meta et son secret chiffré. Aucun paramètre bloquant ; garder le fournisseur désactivé jusqu'à la qualification complète. La future URI de retour est l'origine HTTPS App configurée par Setup suivie de /facebook-login/callback. Un changement de réglage invalide les autorisations en cours après raccordement. L'inscription native avec confirmation email reste nécessaire avant association.
+Native Settings declare enablement (off by default), Meta App ID and encrypted App Secret. Keep disabled until the module is fully qualified; no public login route exists yet. Registration and email confirmation remain native.

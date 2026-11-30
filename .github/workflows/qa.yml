@@ -17,8 +17,10 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_sqlite, pcntl
+          extensions: pdo_sqlite, pcntl, sodium
       - run: composer validate --no-check-lock --strict
+      # Temporary CI alias until the persisted Settings revision is merged into dev.
+      - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev'
       - run: composer install --no-interaction --prefer-dist
       - run: find back/src back/tests Migration -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
@@ -69,7 +71,9 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl, sodium
+      # Temporary CI alias until the persisted Settings revision is merged into dev.
+      - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev'
       - run: composer install --no-interaction --prefer-dist
       - name: Qualify the migration, state lifecycle and concurrent contenders
         env:

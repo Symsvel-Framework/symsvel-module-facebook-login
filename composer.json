@@ -8,7 +8,8 @@
         "symfony/framework-bundle": "^8.1",
         "symfony/http-client": "^8.1.12",
         "doctrine/dbal": "^4.0",
-        "doctrine/migrations": "^3.9"
+        "doctrine/migrations": "^3.9",
+        "symsvel-framework/module-settings": "dev-dev"
     },
     "autoload": {
         "psr-4": {
@@ -38,5 +39,15 @@
             "dev-dev": "1.0.x-dev",
             "dev-feat/initial-architecture": "1.0.x-dev"
         }
-    }
+    },
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/Symsvel-Framework/symsvel-module-settings.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/Symsvel-Framework/symsvel-module-acls.git"
+        }
+    ]
 }
