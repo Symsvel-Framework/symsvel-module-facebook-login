@@ -173,6 +173,10 @@ jobs:
             php bin/console symsvel:settings:sync --no-interaction
           )
           php back/tests/Fixtures/Composer/qualify-native-http.php "$target"
+          (
+            cd "$target"
+            php bin/console symsvel:facebook-login:cleanup --locale=fr --batch-size=1 --no-interaction
+          )
           php back/tests/Fixtures/Composer/qualify-native-coexistence.php "$target"
 
   app-integration:

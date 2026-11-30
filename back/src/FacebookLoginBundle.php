@@ -9,6 +9,8 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
+use SymSvel\Module\FacebookLogin\Maintenance\FacebookCleanup;
+use SymSvel\Module\FacebookLogin\Command\CleanupFacebookLoginCommand;
 use SymSvel\Module\FacebookLogin\Callback\FacebookCallbackReceipts;
 use SymSvel\Module\FacebookLogin\Callback\FacebookRevocationFence;
 use SymSvel\Module\FacebookLogin\Callback\FacebookNotificationProcessor;
@@ -58,6 +60,9 @@ final class FacebookLoginBundle extends AbstractBundle
 
         $builder->register(FacebookReceiptOrigin::class)->setAutowired(true);
         $builder->register(FacebookNotificationController::class)->setAutowired(true)->addTag('controller.service_arguments');
+
+        $builder->register(FacebookCleanup::class)->setAutowired(true)->setPublic(false);
+        $builder->register(CleanupFacebookLoginCommand::class)->setAutowired(true)->addTag('console.command');
 
         // Do not autowire the shared Symfony HTTP client: it may expose OAuth credentials.
         $builder->register(FacebookOAuthClient::class)

@@ -67,3 +67,5 @@ Correctif 4B.2a : checkout Google déplacé via clone Git local vers une racine 
 4B.2a : CI verte 46410756183 (6/6). 4B.2b : coexistence App ajoutée à la qualification navigateur ; CI en attente. EN: dual-provider Back green; combined browser scenarios pending QA. No live CT yet.
 
 4B.2b : CI verte 46411392202 (6/6). 4B.3 : coordinateur GDPR natif et modes anonymize/delete dans le Back à deux fournisseurs, CI en attente. EN: real GDPR coordinator with both modes added; simulated notice confirmation, no outbound mail; QA pending.
+
+4B.3 : CI verte 46412844053 (6/6). 4C.1 : commande de nettoyage native et bilingue, tests bornés quatre moteurs et smoke Back ajoutés ; CI en attente. CT : vérifier la commande sous le compte Back et la configuration cron explicite, sans données réelles dans les fixtures. EN: bounded maintenance command and tests pending QA; local explicit cron configuration remains a CT item.
