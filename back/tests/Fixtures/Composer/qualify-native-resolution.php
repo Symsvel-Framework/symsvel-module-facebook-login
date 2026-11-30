@@ -10,7 +10,7 @@ $mode = $argv[2] ?? '';
 $head = $argv[3] ?? '';
 $googleSource = realpath($argv[4] ?? '');
 $google = 'symsvel-framework/module-google-login';
-$googleHead = '3bcec9530b384435bc7c3e0ae5040bc63973a0b0';
+$googleHead = '326010de661b2f05eede83573620b15b6fd4ac7a';
 if ($googleSource === false || !is_file($googleSource.'/composer.json') || $source === false || $target === false || $source === $target ||
     !is_dir($target) || !in_array($mode, ['--prepare', '--verify'], true) ||
     !preg_match('/^[a-f0-9]{40}$/D', $head)) {

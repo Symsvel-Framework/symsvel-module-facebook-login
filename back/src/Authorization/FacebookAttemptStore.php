@@ -96,7 +96,7 @@ final readonly class FacebookAttemptStore
     }
 
     /** Called after verified Meta exchange, under the native App owner and Settings locks. */
-    public function bindGrant(#[\SensitiveParameter] string $state, #[\SensitiveParameter] string $proof, string $configuration, int $userId, string $identityHash, \DateTimeImmutable $now): ?string
+    public function bindGrant(#[\SensitiveParameter] string $state, #[\SensitiveParameter] string $proof, string $configuration, int $userId, string $identityHash, \DateTimeImmutable $now, ?int $linkedAt = null): ?string
     {
         $this->requireOwnerTransaction();
         if (!self::valid($proof, $configuration, 'login', null) || !self::validGrantInput($state, $identityHash, $userId)) {
@@ -104,10 +104,15 @@ final readonly class FacebookAttemptStore
         }
         $key = $this->digest('state', $state);
         $stamp = $now->getTimestamp();
-        $changed = $this->db->executeStatement(
-            'UPDATE '.self::TABLE.' SET user_id = ?, grant_subject_hash = ?, expires_at = ? WHERE state_hash = ? AND proof_hash = ? AND configuration_hash = ? AND mode = ? AND user_id IS NULL AND consumed_at IS NOT NULL AND grant_subject_hash IS NULL AND expires_at > ?',
-            [$userId, $identityHash, $stamp + self::TTL, $key, $this->digest('proof', $proof), $configuration, 'login', $stamp],
-        );
+        $sql = 'UPDATE '.self::TABLE.' SET user_id = ?, grant_subject_hash = ?, expires_at = ? WHERE state_hash = ? AND proof_hash = ? AND configuration_hash = ? AND mode = ? AND user_id IS NULL AND consumed_at IS NOT NULL AND grant_subject_hash IS NULL AND expires_at > ?';
+        $params = [$userId, $identityHash, $stamp + self::TTL, $key, $this->digest('proof', $proof), $configuration, 'login', $stamp];
+        if ($linkedAt !== null) {
+            // Before grant binding, expires_at is exactly the original start + TTL.
+            // Reject also the ambiguous same-second case, fail closed.
+            $sql .= ' AND expires_at > ?';
+            $params[] = $linkedAt + self::TTL;
+        }
+        $changed = $this->db->executeStatement($sql, $params);
         return $changed === 1 ? $key : null;
     }
 

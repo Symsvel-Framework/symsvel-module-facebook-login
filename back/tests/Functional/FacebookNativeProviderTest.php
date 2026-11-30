@@ -149,7 +149,7 @@ final class FacebookNativeProviderTest extends TestCase
     {
         $identity = FacebookIdentity::fromInspectedProfile('123', $subject, ['id' => $subject], false);
         self::assertNotNull($identity);
-        $this->db->transactional(fn () => $this->identities->attach($identity, $id, $this->now));
+        $this->db->transactional(fn () => $this->identities->attach($identity, $id, $this->now->modify('-1 second')));
     }
 
     private function flow(string $subject = '456', int $exchanges = 1): FacebookAuthorizationFlow
@@ -438,6 +438,99 @@ final class FacebookNativeProviderTest extends TestCase
         self::assertTrue($this->attempts->consume($new->state, self::PROOF, $snapshot->fingerprint(), $later, 'link', 1));
         self::assertTrue($this->db->transactional(fn () => $this->attempts->finishLink($new->state, self::PROOF, $snapshot->fingerprint(), 1, $hash, $later, $fences->blockedBefore($hash, $later))));
         self::assertSame(1, $fences->cleanup($now->modify('+301 seconds')));
+    }
+
+    public function testNotificationDuringLinkExchangeCannotResurrectAnOldAttempt(): void
+    {
+        $this->user(1);
+        $owners = new ContextIdentityProvider([$this->status]);
+        $tokens = new DbalTokenStore($this->db);
+        $access = new AccessTokenVerifier($tokens);
+        $session = (new TokenIssuer($tokens, new TokenFactory()))->issue(new TokenSubject('app', 1), $this->now)->access->raw;
+        $fences = new FacebookRevocationFence($this->db);
+        $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)), $fences);
+        $at = $this->now->modify('+10 seconds');
+        $calls = 0;
+        $http = new MockHttpClient(function () use (&$calls, $processor, $at): MockResponse {
+            ++$calls;
+            self::assertFalse($this->db->isTransactionActive());
+            if ($calls === 1) {
+                self::assertNotNull($processor->process($this->signedNotification('456', $at->getTimestamp()), $at));
+                return new MockResponse('{"access_token":"fixture","token_type":"bearer"}');
+            }
+            if ($calls === 2) {
+                return new MockResponse(json_encode(['data' => ['app_id' => '123', 'type' => 'USER', 'is_valid' => true,
+                    'user_id' => '456', 'expires_at' => 3000, 'data_access_expires_at' => 4000,
+                    'scopes' => ['public_profile', 'email']]], JSON_THROW_ON_ERROR));
+            }
+            return new MockResponse('{"id":"456"}');
+        });
+        $confirmation = new AppCredentialConfirmation($access, $tokens, $owners,
+            new PasswordResetLimiter($this->db, str_repeat('k', 32)), []);
+        $makeProfile = fn (FacebookAuthorizationFlow $flow) => new FacebookProfile(
+            new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens, $this->settings, $this->attempts,
+            $flow, $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), $fences);
+        $profile = $makeProfile(new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http)));
+        $url = $profile->start($session, self::PROOF, '127.0.0.1', $this->now);
+        self::assertNotNull($url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        self::assertFalse($profile->complete($session, 'code', $query['state'], self::PROOF, 'local-fixture-password', null, '127.0.0.1', $this->now));
+        self::assertSame(3, $calls);
+        self::assertFalse($this->identities->hasIdentity(1));
+        self::assertNotNull($access->verify($session, 'app', $at));
+        $fresh = $makeProfile($this->flow());
+        $later = $this->now->modify('+61 seconds');
+        $url = $fresh->start($session, self::PROOF, '127.0.0.1', $later);
+        self::assertNotNull($url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        self::assertTrue($fresh->complete($session, 'code', $query['state'], self::PROOF, 'local-fixture-password', null, '127.0.0.1', $later));
+        self::assertTrue($this->identities->hasIdentity(1));
+    }
+
+    public function testLoginStartedBeforeReplacementAssociationCannotBindGrant(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $state = $this->state();
+        $at = $this->now->modify('+10 seconds');
+        $hash = FacebookIdentityStore::scopedKey('123', '456');
+        $identity = FacebookIdentity::fromInspectedProfile('123', '456', ['id' => '456'], false);
+        self::assertNotNull($identity);
+        $this->db->transactional(function () use ($hash, $identity, $at): void {
+            self::assertTrue($this->identities->detach($hash, 1));
+            $this->attempts->eraseOwner(1);
+            $this->identities->attach($identity, 1, $at);
+        });
+        self::assertNull($this->provider()->redeem('code', $state, self::PROOF, $at));
+        self::assertNull($this->provider()->redeem('code', $this->state(10), self::PROOF, $at));
+        self::assertNotNull($this->provider()->redeem('code', $this->state(20), self::PROOF, $this->now->modify('+20 seconds')));
+    }
+
+    public function testMetaSecretRotationRejectsOldSignatureAndPreservesCompletedReceipt(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $tokens = new DbalTokenStore($this->db);
+        $receipts = new FacebookCallbackReceipts($this->db, str_repeat('s', 32));
+        $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, $receipts, new FacebookRevocationFence($this->db));
+        $old = $this->signedNotification('456', $this->now->getTimestamp());
+        $receipt = $processor->process($old, $this->now);
+        self::assertNotNull($receipt);
+        $this->manager->set('facebook-login.app_secret', str_repeat('b', 32));
+        $this->manager->flush();
+        $later = $this->now->modify('+20 seconds');
+        self::assertNull($processor->process($old, $later));
+        self::assertTrue($receipts->isComplete($receipt, $later));
+        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_receipts'));
+        $identity = FacebookIdentity::fromInspectedProfile('123', '456', ['id' => '456'], false);
+        self::assertNotNull($identity);
+        $this->db->transactional(fn () => $this->identities->attach($identity, 1, $later));
+        $this->manager->set('facebook-login.app_secret', str_repeat('a', 32));
+        $this->manager->flush();
+        self::assertSame($receipt, $processor->process($old, $later));
+        self::assertTrue($this->identities->hasIdentity(1));
     }
 
     public function testMetaHttpNotificationsAndBilingualStatusWithoutIdentityDisclosure(): void

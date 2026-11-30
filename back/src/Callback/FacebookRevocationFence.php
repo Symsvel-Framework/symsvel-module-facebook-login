@@ -28,7 +28,13 @@ final readonly class FacebookRevocationFence
             throw new \LogicException('Fence requires a transaction.');
         }
         $key = $this->key($identityHash);
-        $stamp = $now->getTimestamp();
+        // Settings serializes marks, but arrival timestamps can be out of order.
+        $sql = 'SELECT blocked_before FROM '.self::TABLE.' WHERE subject_hash = ?';
+        if (!$this->db->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\SQLitePlatform) {
+            $sql .= ' FOR UPDATE';
+        }
+        $previous = $this->db->fetchOne($sql, [$key]);
+        $stamp = max($now->getTimestamp(), $previous === false ? 0 : (int) $previous);
         $this->db->delete(self::TABLE, ['subject_hash' => $key]);
         $this->db->insert(self::TABLE, ['subject_hash' => $key, 'blocked_before' => $stamp, 'expires_at' => $stamp + 301]);
     }

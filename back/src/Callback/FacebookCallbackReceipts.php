@@ -47,7 +47,13 @@ final readonly class FacebookCallbackReceipts
     public function existing(FacebookSignedRequest $event, \DateTimeImmutable $now): ?string
     {
         $code = $this->digest('confirmation', $event->fingerprint);
-        return $this->isComplete($code, $now) ? $code : null;
+        // Use a current locking read when the notification owns a transaction.
+        // A prior consistent read may not see the winning receipt on MySQL.
+        $sql = 'SELECT code_hash FROM '.self::TABLE.' WHERE event_hash = ? AND code_hash = ? AND expires_at > ?';
+        if ($this->db->isTransactionActive() && !$this->db->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\SQLitePlatform) {
+            $sql .= ' FOR UPDATE';
+        }
+        return $this->db->fetchOne($sql, [$this->eventKey($event), hash('sha256', $code), $now->getTimestamp()]) !== false ? $code : null;
     }
 
     /**

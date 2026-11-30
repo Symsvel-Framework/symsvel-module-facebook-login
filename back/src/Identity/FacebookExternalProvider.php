@@ -56,11 +56,14 @@ final readonly class FacebookExternalProvider implements ExternalAppIdentityProv
                     return null;
                 }
                 $current = $this->settings->current(true);
-                if ($current === null || !hash_equals($fingerprint, $current->fingerprint())
-                    || $this->identities->ownerByHash($hash, true) !== $owner) {
+                if ($current === null || !hash_equals($fingerprint, $current->fingerprint())) {
                     return null;
                 }
-                $reference = $this->attempts->bindGrant($state, $browserProof, $fingerprint, $owner, $hash, $now);
+                $association = $this->identities->association($hash, true);
+                if ($association === null || $association['user_id'] !== $owner) {
+                    return null;
+                }
+                $reference = $this->attempts->bindGrant($state, $browserProof, $fingerprint, $owner, $hash, $now, $association['linked_at']);
                 return $reference === null ? null : new ExternalAppGrant('facebook', $subject, $reference);
             });
         } catch (\DomainException) {

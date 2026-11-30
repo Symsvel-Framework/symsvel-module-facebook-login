@@ -53,6 +53,43 @@ final class FacebookAttemptContentionTest extends TestCase
         }
     }
 
+    public function testConcurrentReceiptInsertionCommitsOnlyOnce(): void
+    {
+        if (!function_exists('pcntl_fork')) {
+            self::markTestSkipped('Process concurrency requires pcntl.');
+        }
+        $database = new FacebookTestDatabase(true);
+        $db = $database->connect();
+        try {
+            $database->migrate($db);
+            $db->close();
+            $now = new \DateTimeImmutable('@2000');
+            $encode = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+            $secret = str_repeat('a', 32);
+            $payload = $encode(json_encode(['algorithm' => 'HMAC-SHA256', 'user_id' => '456', 'issued_at' => 2000], JSON_THROW_ON_ERROR));
+            $event = \SymSvel\Module\FacebookLogin\Callback\FacebookSignedRequest::verify(
+                $encode(hash_hmac('sha256', $payload, $secret, true)).'.'.$payload, '123', $secret, $now, 86400);
+            self::assertNotNull($event);
+            $record = static function (Connection $connection) use ($event, $now): ?string {
+                $store = new \SymSvel\Module\FacebookLogin\Callback\FacebookCallbackReceipts($connection, self::SECRET);
+                try {
+                    return $connection->transactional(fn () => $store->record($event, $now));
+                } catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+                    return null;
+                }
+            };
+            [$first, $second] = $this->compete($database, $record);
+            $winners = array_values(array_filter([$first, $second], static fn ($value) => $value !== null));
+            self::assertCount(1, $winners);
+            $db = $database->connect();
+            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_receipts'));
+            $receipts = new \SymSvel\Module\FacebookLogin\Callback\FacebookCallbackReceipts($db, self::SECRET);
+            self::assertSame($winners[0], $receipts->existing($event, $now));
+        } finally {
+            $database->clean($db);
+        }
+    }
+
     /** Both contenders have independent live DB connections before the start signal. */
     private function compete(FacebookTestDatabase $database, \Closure $operation): array
     {

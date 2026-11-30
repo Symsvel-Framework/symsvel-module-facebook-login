@@ -90,6 +90,35 @@ final class FacebookCallbackReceiptsTest extends TestCase
         $this->db->transactional(fn () => $this->receipts->record($event, $expiry));
     }
 
+    public function testReceiptRemainsQueryableAfterLocalSecretRotationWithoutReplayingEnvelope(): void
+    {
+        $event = $this->event();
+        $code = $this->db->transactional(fn () => $this->receipts->record($event, $this->now));
+        $rotated = new FacebookCallbackReceipts($this->db, str_repeat('t', 32));
+        self::assertTrue($rotated->isComplete($code, $this->now));
+        self::assertTrue($rotated->hasEvent($event));
+        self::assertNull($rotated->existing($event, $this->now));
+        try {
+            $this->db->transactional(fn () => $rotated->record($event, $this->now));
+            self::fail('Local secret rotation must not permit duplicate processing.');
+        } catch (UniqueConstraintViolationException) {
+            self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_receipts'));
+            self::assertTrue($rotated->isComplete($code, $this->now));
+        }
+    }
+
+    public function testOutOfOrderFenceMarkCannotShortenRevocationWindow(): void
+    {
+        $fence = new \SymSvel\Module\FacebookLogin\Callback\FacebookRevocationFence($this->db);
+        $hash = str_repeat('a', 64);
+        $later = $this->now->modify('+20 seconds');
+        $this->db->transactional(fn () => $fence->mark($hash, $later));
+        $this->db->transactional(fn () => $fence->mark($hash, $this->now));
+        self::assertSame($later->getTimestamp(), $this->db->transactional(fn () => $fence->blockedBefore($hash, $later)));
+        self::assertSame(0, $fence->cleanup($later->modify('+300 seconds')));
+        self::assertSame(1, $fence->cleanup($later->modify('+301 seconds')));
+    }
+
     public function testCannotRecordOutsideTransaction(): void
     {
         $this->expectException(\LogicException::class);

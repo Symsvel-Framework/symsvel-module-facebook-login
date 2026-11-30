@@ -69,3 +69,5 @@ Correctif 4B.2a : checkout Google déplacé via clone Git local vers une racine 
 4B.2b : CI verte 46411392202 (6/6). 4B.3 : coordinateur GDPR natif et modes anonymize/delete dans le Back à deux fournisseurs, CI en attente. EN: real GDPR coordinator with both modes added; simulated notice confirmation, no outbound mail; QA pending.
 
 4B.3 : CI verte 46412844053 (6/6). 4C.1 : commande de nettoyage native et bilingue, tests bornés quatre moteurs et smoke Back ajoutés ; CI en attente. CT : vérifier la commande sous le compte Back et la configuration cron explicite, sans données réelles dans les fixtures. EN: bounded maintenance command and tests pending QA; local explicit cron configuration remains a CT item.
+
+4C.1 : CI verte 46424947693 (6/6). 4C.2a : Google 326010d (46424675712 vert), protection watermark/grant et tests rotation/concurrence, CI en attente. EN: latest qualified Google pin and notification safeguards; deterministic interleavings plus database contention, pending QA. Full HTTP contention and delayed worker timing remain unqualified.
