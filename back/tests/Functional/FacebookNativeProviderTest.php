@@ -47,6 +47,11 @@ use SymSvel\Module\Settings\Service\SettingRegistry;
 use SymSvel\Module\Settings\Service\SettingSecretCipher;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use SymSvel\Module\Auth\Browser\TrustedAppOrigin;
+use SymSvel\Module\FacebookLogin\Controller\FacebookLoginController;
+use SymSvel\Module\FacebookLogin\Controller\FacebookProfileController;
 
 final class FacebookNativeProviderTest extends TestCase
 {
@@ -246,6 +251,83 @@ final class FacebookNativeProviderTest extends TestCase
         self::assertFalse($this->identities->hasIdentity(1));
         self::assertNull($access->verify($session, 'app', $unlinkAt));
         self::assertNotNull($access->verify($other, 'app', $unlinkAt));
+    }
+
+    private function request(string $path, array $payload = [], ?string $access = null, string $origin = 'https://app.example.test', string $contentType = 'application/json'): Request
+    {
+        $server = ['CONTENT_TYPE' => $contentType, 'HTTP_ORIGIN' => $origin, 'REMOTE_ADDR' => '127.0.0.1'];
+        if ($access !== null) {
+            $server['HTTP_AUTHORIZATION'] = 'Bearer '.$access;
+        }
+        return Request::create('https://api.example.test'.$path, 'POST', [], [], [], $server, json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
+    private function assertTechnicalResponse(JsonResponse $response, int $status, ?string $error = null): array
+    {
+        self::assertSame($status, $response->getStatusCode());
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertSame('no-referrer', $response->headers->get('Referrer-Policy'));
+        $data = json_decode((string) $response->getContent(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        if ($error !== null) {
+            self::assertSame(['error' => ['code' => $error]], $data);
+        }
+        self::assertFalse($response->headers->has('Set-Cookie'));
+        return $data;
+    }
+
+    public function testLoginControllerAcceptsOnlyTrustedOriginAndExactPayload(): void
+    {
+        $controller = new FacebookLoginController(new TrustedAppOrigin('prod', 'https://app.example.test'), $this->settings, $this->flow());
+        $start = '/apiopen/facebook-login/start';
+        $status = '/apiopen/facebook-login/status';
+        $body = ['browser_proof' => self::PROOF];
+        $this->assertTechnicalResponse($controller->status($this->request($status, origin: 'https://other.example.test')), 403, 'forbidden');
+        $this->assertTechnicalResponse($controller->start($this->request($start, $body, origin: 'https://other.example.test')), 403, 'forbidden');
+        $this->assertTechnicalResponse($controller->start($this->request($start, $body, contentType: 'application/json-invalid')), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->start($this->request($start, $body + ['redirect_uri' => 'https://other.example.test'])), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->start($this->request($start, ['browser_proof' => 'bad'])), 400, 'invalid_request');
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts'));
+        self::assertSame(['enabled' => true], $this->assertTechnicalResponse($controller->status($this->request($status)), 200));
+        $started = $this->assertTechnicalResponse($controller->start($this->request($start, $body)), 200);
+        self::assertSame(['authorization_url'], array_keys($started));
+        self::assertSame('www.facebook.com', parse_url($started['authorization_url'], PHP_URL_HOST));
+        parse_str((string) parse_url($started['authorization_url'], PHP_URL_QUERY), $query);
+        self::assertSame('https://app.example.test/facebook-login/callback', $query['redirect_uri']);
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/D', $query['state']);
+        self::assertArrayNotHasKey('client_secret', $query);
+        $this->manager->set('facebook-login.enabled', '0');
+        $this->manager->flush();
+        self::assertSame(['enabled' => false], $this->assertTechnicalResponse($controller->status($this->request($status)), 200));
+        $this->assertTechnicalResponse($controller->start($this->request($start, $body)), 409, 'unavailable');
+    }
+
+    public function testProfileControllerEnforcesAppBearerAndRejectsUnexpectedFields(): void
+    {
+        $this->user(1);
+        $owners = new ContextIdentityProvider([$this->status]);
+        $tokens = new DbalTokenStore($this->db);
+        $access = new AccessTokenVerifier($tokens);
+        $confirmation = new AppCredentialConfirmation($access, $tokens, $owners, new PasswordResetLimiter($this->db, str_repeat('k', 32)));
+        $profile = new FacebookProfile(new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens,
+            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts));
+        $controller = new FacebookProfileController(new TrustedAppOrigin('prod', 'https://app.example.test'), $profile);
+        $issuer = new TokenIssuer($tokens, new TokenFactory());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $session = $issuer->issue(new TokenSubject('app', 1), $now)->access->raw;
+        $bo = $issuer->issue(new TokenSubject('bo', 1), $now)->access->raw;
+        $path = '/api/facebook-login/profile/';
+        foreach (['status', 'start', 'complete', 'unlink'] as $method) {
+            $this->assertTechnicalResponse($controller->$method($this->request($path.$method, access: $session, origin: 'https://other.example.test')), 403, 'forbidden');
+            $this->assertTechnicalResponse($controller->$method($this->request($path.$method)), 401, 'unauthorized');
+        }
+        $this->assertTechnicalResponse($controller->status($this->request($path.'status', access: $bo)), 401, 'unauthorized');
+        self::assertSame(['enabled' => true, 'linked' => false], $this->assertTechnicalResponse($controller->status($this->request($path.'status', access: $session)), 200));
+        $this->assertTechnicalResponse($controller->start($this->request($path.'start', ['browser_proof' => self::PROOF, 'user_id' => 2], $session)), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->complete($this->request($path.'complete', ['code' => 'code'], $session)), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->unlink($this->request($path.'unlink', ['password' => 'local-fixture-password', 'factor_code' => null, 'user_id' => 2], $session)), 400, 'invalid_request');
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts'));
+        self::assertFalse($this->identities->hasIdentity(1));
     }
 
     public function testNativeOwnerGuardAndErasureCascade(): void

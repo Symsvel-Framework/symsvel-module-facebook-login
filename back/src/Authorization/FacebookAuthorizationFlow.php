@@ -8,7 +8,7 @@ use SymSvel\Module\FacebookLogin\OAuth\FacebookConfiguration;
 use SymSvel\Module\FacebookLogin\OAuth\FacebookIdentity;
 use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
 
-/** Internal only. The future HTTP adapter must enforce trusted App origin and current Settings. */
+/** Internal only. HTTP adapters must enforce trusted App origin and current Settings. */
 final readonly class FacebookAuthorizationFlow
 {
     public function __construct(private FacebookAttemptStore $attempts, private FacebookOAuthClient $client) {}

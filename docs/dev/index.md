@@ -48,3 +48,20 @@ The internal profile service reuses native credential confirmation, including th
 ### Qualification du quota / Sensitive-action quota
 FR : la confirmation native réserve ses quotas avant la vérification des identifiants, y compris lors d'un échec. Une nouvelle tentative valide dans la même tranche reste refusée. Le test de dissociation avance l'horloge injectée de 31 secondes pour franchir les deux fenêtres fixes (compte 30 s, IP 10 s), sans modifier la politique Auth ni réinitialiser le quota.
 EN: native credential confirmation reserves its fixed-window quotas even when credential verification fails. The unlink test checks rejection within the same window and success after advancing the injected clock by 31 seconds. No runtime quota relaxation or reset is used.
+
+## Lot 3C.2 / HTTP contract
+Toutes les routes sont POST, origine App exacte, JSON borné pour les mutations et Bearer natif pour le profil. Les réponses ne posent aucun cookie et ne sont pas mises en cache. Les erreurs sont des codes machine à traduire dans l'App (FR/EN) : invalid_request (400), unauthorized (401), forbidden (403), unavailable (409 ou 429). Aucune chaîne utilisateur PHP. La connexion finale utilise le contrôleur Auth existant.
+All endpoints use POST and the trusted App origin, with native App bearer authentication for profile operations. No provider endpoint issues a session or cookie. The native Auth endpoint handles login completion and second-factor challenges. Error codes are locale-neutral; FR/EN App dictionaries remain mandatory.
+
+| Endpoint | Request fields | Success |
+|---|---|---|
+| /apiopen/facebook-login/status | none | enabled |
+| /apiopen/facebook-login/start | browser_proof | authorization_url |
+| /api/facebook-login/profile/status | none | enabled, linked |
+| /api/facebook-login/profile/start | browser_proof | authorization_url |
+| /api/facebook-login/profile/complete | code, state, browser_proof, password, factor_code (nullable) | status: linked |
+| /api/facebook-login/profile/unlink | password, factor_code (nullable) | status: unlinked, session_revoked: true |
+| /apiopen/auth/browser/external/facebook (Auth) | code, state, browser_proof | native Auth response |
+
+FR : la recette reste non publiée ; le test de cohérence des six routes ne remplace pas le test d'import réel Tooling ni le kernel assemblé. Maintenir le module désactivé jusqu'à qualification.
+EN: the Flex recipe remains unpublished. Attribute checks do not replace assembled routing/container qualification.

@@ -20,3 +20,7 @@ Native Settings declare enablement (off by default), Meta App ID and encrypted A
 Lot 3B : le fournisseur interne utilise les comptes App existants et confirmés ; aucun bouton ni parcours de départ public n'est encore disponible. Maintenir désactivé jusqu'aux CT.
 
 Milestone 3B: native provider integration is internal; keep disabled until full qualification.
+
+Lot 3C.2 : les routes sont définies dans la branche de qualification uniquement. Ne pas publier la recette, ni activer le fournisseur, tant que les tests assemblés et réels et l'internationalisation ne sont pas validés.
+
+Milestone 3C.2: draft HTTP endpoints exist; do not publish or enable before full qualification and translation.
