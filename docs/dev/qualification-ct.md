@@ -1,0 +1,53 @@
+# Qualification Facebook Login / Local crash tests
+
+## Préparation / Preparation
+
+FR : utiliser un projet jetable et des comptes dédiés. Le compte Facebook fonctionnel annoncé par le mainteneur le 30 novembre permet d'envisager les CT, mais ne prouve ni l'accès à Meta for Developers ni l'autorisation d'une application de test. Ne pas publier les recettes, Satis ou les versions avant validation explicite.
+
+EN: use disposable projects and test accounts. A working Facebook account does not establish developer-app access. Do not publish recipes, Satis packages or releases before explicit approval.
+
+| Dépendance / Dependency | Référence de qualification / Qualification revision |
+|---|---|
+| Auth | 4470541a092508162e12ee525d4226599306525e |
+| Settings | dae55b15855fd8cc63b802d58348eb0f3ef9cb8a |
+| Users | 1e680f63152db63ebe29b1de01b76b4f2eeb9e45 |
+| TwoFactor | 21a53b0fbf192651b8d3ba22b5439861626ef998 |
+| App | d7969ca135a8252a3a7ae68cabb311a2801db539 |
+| GDPR | da9cc767011b2957dd735c21560b46daa04074ea |
+| Tracking | 341ab184562177697205f68d00f1cefeca92113a |
+| Back | 0455b051b3ac836f680b59f189fd8cefefd6f9d7 |
+| Tooling | 0a6076c446c57d6e4313791695239c0e75f0e4f3 |
+
+FR : la CI installe le graphe épinglé dans un Back jetable, sans Flex ni scripts Composer, à partir de la fixture de résolution native Back. Ces références ne sont pas des versions publiées. Le raccordement App définitif et les libellés Settings bilingues restent bloquants. Vérifier les six migrations dans le registre global avant publication. Le CT installable via CLI reste à préparer après intégration des dépendances.
+
+EN: the CI installs the pinned graph into a disposable Back with Flex and Composer scripts disabled. These are not released dependencies. Final host integration, bilingual Settings and the global six-migration registry must be qualified before release. The actual CLI installation is still pending.
+
+## Scénarios / Scenarios
+
+| ID | Action FR / EN | Attendu / Expected |
+|---|---|---|
+| CT01 | Installation App, Setup et migrations / Install App, Setup, migrations | Fournisseur désactivé / Provider disabled |
+| CT02 | Créer un compte local confirmé, associer Facebook depuis Sécurité / Register verified local account, link Facebook from Security | Mot de passe et facteur éventuel requis / Password and enabled factor required |
+| CT03 | Connexion Facebook associée / Linked Facebook login | Session Auth native, compte unique / Native Auth session, one local account |
+| CT04 | Facebook non associé, email identique / Unlinked Facebook, same email | Aucune création ni fusion / No account creation or merge |
+| CT05 | Annulation, autre onglet, expiration, rejeu / Cancel, other tab, expiry, replay | Refus, URL nettoyée / Rejection, clean URL |
+| CT06 | 2FA réelle, TOTP et secours / Real 2FA, TOTP and recovery | Aucun contournement / No bypass |
+| CT07 | Désactiver/réactiver pendant une tentative / Toggle provider during attempt | Révision précédente invalide / Old revision invalid |
+| CT08 | Consentement GA4 et Pixel, callback / Consent GA4 and Pixel, callback | Aucun SDK sur callback / No SDK on callback |
+| CT09 | Dissociation avec erreurs puis succès, même désactivé / Unlink with errors then success, even disabled | Quotas, révocation du seul propriétaire / Quotas, owner-only revocation |
+| CT10 | Désautorisation Meta / Meta deauthorization | Association effacée, compte local conservé / Link erased, local account preserved |
+| CT11 | Suppression Meta et suivi FR/EN / Meta deletion and bilingual receipt | Reçu opaque, aucune donnée personnelle / Opaque receipt, no personal data |
+| CT12 | Rejeu, ancienne notification et reliaison / Replay, old notification and relink | Aucune association récente supprimée à tort / No incorrect removal of newer association |
+| CT13 | Anonymisation et suppression GDPR de comptes jetables / GDPR anonymization and deletion of test accounts | Associations et tentatives effacées / Links and attempts erased |
+| CT14 | Coexistence Google et Facebook / Both providers installed | Deux parcours isolés, aucune interférence / Independent flows |
+| CT15 | Retrait puis réinstallation CLI / CLI removal and reinstall | Aucun compte bloqué, aucune résurrection / No lockout or resurrection |
+
+## Configuration Meta / Meta configuration
+
+FR : après validation de l'assemblage, créer/configurer une application de test autorisée dans Meta for Developers. Le callback OAuth exact est l'origine App HTTPS + /facebook-login/callback. Les notifications utilisent l'origine Back HTTPS + /apiopen/facebook-login/deauthorize et /apiopen/facebook-login/data-deletion. Vérifier les exigences Meta actuelles avant le CT, notamment accès développeur, rôles de test, domaine et statut de l'application. Ne jamais transmettre les secrets dans le chat ou les logs.
+
+EN: after assembly qualification, configure an authorized Meta developer test app. Use the exact HTTPS App callback and HTTPS Back notification URLs above. Verify current Meta developer and test-role requirements. Never disclose secrets or sensitive request bodies in logs or chat.
+
+## État / Status
+
+Aucun CT réel exécuté / No live CT performed. La QA du lot 4A est à qualifier. La purge périodique, le retrait natif, la coexistence des fournisseurs, le raccordement App, Settings FR/EN et la qualification Auth/2FA/GDPR complète restent ouverts. Ne pas activer en production.
