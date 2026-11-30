@@ -11,7 +11,8 @@
         "doctrine/migrations": "^3.9",
         "symsvel-framework/module-settings": "dev-dev",
         "symsvel-framework/module-auth": "dev-dev",
-        "symsvel-framework/module-users": "dev-dev"
+        "symsvel-framework/module-users": "dev-dev",
+        "symfony/translation": "^8.1"
     },
     "autoload": {
         "psr-4": {

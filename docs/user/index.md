@@ -17,3 +17,7 @@ EN: the sign-in button appears only when Facebook Login is enabled and configure
 ### Onglet Sécurité / Security tab
 FR : dans votre profil App, l'onglet Sécurité indique si votre compte Facebook est associé. L'association nécessite la confirmation locale au retour de Facebook. La dissociation exige votre mot de passe et votre second facteur si activé ; vous serez ensuite déconnecté. Même si la connexion Facebook est désactivée, vous pourrez dissocier un compte déjà associé.
 EN: open the Security tab of your App profile to see your Facebook association. Linking requires local confirmation after returning from Facebook. Unlinking requires your password and second factor if enabled and signs you out. Unlink remains available when Facebook sign-in is disabled.
+
+## Demande Meta / Meta request
+FR : une demande de suppression des données Facebook Login traitée via Meta donne accès à un reçu temporaire, sans exposer votre identité. Elle ne supprime pas votre compte local ni ses données métier. Les autres demandes relatives aux données personnelles suivent la procédure de confidentialité du projet.
+EN: a processed Facebook Login data deletion request through Meta provides a temporary receipt without exposing your identity. It does not delete your local account or business data. Other personal data requests follow the project's privacy procedure.

@@ -30,6 +30,10 @@ use SymSvel\Module\Auth\Token\TokenFactory;
 use SymSvel\Module\FacebookLogin\Identity\FacebookProfile;
 use SymSvel\Module\FacebookLogin\Callback\FacebookRevocationFence;
 use SymSvel\Module\FacebookLogin\Callback\FacebookNotificationProcessor;
+use SymSvel\Module\FacebookLogin\Callback\FacebookReceiptOrigin;
+use SymSvel\Module\FacebookLogin\Controller\FacebookNotificationController;
+use Symfony\Component\Translation\Translator;
+use Symfony\Component\Translation\Loader\ArrayLoader;
 use SymSvel\Module\FacebookLogin\Callback\FacebookCallbackReceipts;
 use SymSvel\Module\Users\Service\InactiveUsers;
 use SymSvel\Module\Users\Auth\UserIdentityProvider;
@@ -416,6 +420,63 @@ final class FacebookNativeProviderTest extends TestCase
         self::assertTrue($this->attempts->consume($new->state, self::PROOF, $snapshot->fingerprint(), $later, 'link', 1));
         self::assertTrue($this->db->transactional(fn () => $this->attempts->finishLink($new->state, self::PROOF, $snapshot->fingerprint(), 1, $hash, $later, $fences->blockedBefore($hash, $later))));
         self::assertSame(1, $fences->cleanup($now->modify('+301 seconds')));
+    }
+
+    public function testMetaHttpNotificationsAndBilingualStatusWithoutIdentityDisclosure(): void
+    {
+        $this->user(1);
+        $this->link(1);
+        $tokens = new DbalTokenStore($this->db);
+        $receipts = new FacebookCallbackReceipts($this->db, str_repeat('s', 32));
+        $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, $receipts, new FacebookRevocationFence($this->db));
+        $translator = new Translator('en');
+        $translator->addLoader('array', new ArrayLoader());
+        $translator->setFallbackLocales(['en']);
+        $root = dirname(__DIR__, 2).'/translations/';
+        $en = require $root.'facebook_login.en.php';
+        $fr = require $root.'facebook_login.fr.php';
+        self::assertSame(array_keys($en), array_keys($fr));
+        foreach (['en' => $en, 'fr' => $fr] as $locale => $messages) {
+            foreach ($messages as $message) self::assertNotSame('', trim($message));
+            $translator->addResource('array', $messages, $locale, 'facebook_login');
+        }
+        $controller = new FacebookNotificationController($processor, $receipts, new FacebookReceiptOrigin('https://api.example.test'), $translator);
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $signed = $this->signedNotification('456', $now->getTimestamp());
+        $post = static fn (string $path, string $raw, string $type = 'application/x-www-form-urlencoded', string $origin = 'https://untrusted-host.example'): Request =>
+            Request::create($origin.$path, 'POST', [], [], [], ['CONTENT_TYPE' => $type], $raw);
+        $path = '/apiopen/facebook-login/data-deletion';
+        $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request='.$signed, origin: 'http://api.example.test')), 503, 'unavailable');
+        $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request='.$signed.'&signed_request='.$signed)), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request='.$signed.'&user_id=1')), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request='.$signed, 'application/json')), 400, 'invalid_request');
+        $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request=a.b')), 409, 'unavailable');
+        self::assertTrue($this->identities->hasIdentity(1));
+        $result = $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request='.$signed)), 200);
+        $code = $result['confirmation_code'];
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $code);
+        self::assertSame('https://api.example.test/apiopen/facebook-login/deletion-status?code='.$code, $result['url']);
+        self::assertFalse($this->identities->hasIdentity(1));
+        self::assertSame($result, $this->assertTechnicalResponse($controller->deletion($post($path, 'signed_request='.$signed)), 200));
+        self::assertSame(['status' => 'completed'], $this->assertTechnicalResponse($controller->deauthorize($post('/apiopen/facebook-login/deauthorize', 'signed_request='.$signed)), 200));
+        foreach (['fr-FR' => 'fr', 'en-US' => 'en', 'de-DE' => 'en'] as $language => $locale) {
+            $response = $controller->status(Request::create($result['url'], 'GET', [], [], [], ['HTTP_ACCEPT_LANGUAGE' => $language]));
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame($locale, $response->headers->get('Content-Language'));
+            self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+            self::assertSame('no-referrer', $response->headers->get('Referrer-Policy'));
+            self::assertStringContainsString("default-src 'none'", $response->headers->get('Content-Security-Policy'));
+            self::assertStringContainsString(($locale === 'fr' ? $fr : $en)['receipt.completed'], $response->getContent());
+            self::assertStringNotContainsString($code, $response->getContent());
+            self::assertStringNotContainsString('local1@example.org', $response->getContent());
+            self::assertFalse($response->headers->has('Set-Cookie'));
+        }
+        $unknown = $controller->status(Request::create('https://api.example.test/apiopen/facebook-login/deletion-status?code='.str_repeat('0', 64)));
+        self::assertSame(404, $unknown->getStatusCode());
+        self::assertStringContainsString($en['receipt.unavailable'], $unknown->getContent());
+        self::assertSame(404, $controller->status(Request::create('https://api.example.test/apiopen/facebook-login/deletion-status?code[]=x'))->getStatusCode());
+        self::assertSame(503, $controller->status(Request::create('http://api.example.test/apiopen/facebook-login/deletion-status?code='.$code))->getStatusCode());
     }
 
     public function testNativeOwnerGuardAndErasureCascade(): void

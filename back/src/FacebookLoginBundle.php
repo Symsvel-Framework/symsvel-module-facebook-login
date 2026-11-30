@@ -18,6 +18,8 @@ use SymSvel\Module\FacebookLogin\Identity\FacebookIdentityStore;
 use SymSvel\Module\FacebookLogin\Identity\FacebookProfile;
 use SymSvel\Module\FacebookLogin\Controller\FacebookLoginController;
 use SymSvel\Module\FacebookLogin\Controller\FacebookProfileController;
+use SymSvel\Module\FacebookLogin\Controller\FacebookNotificationController;
+use SymSvel\Module\FacebookLogin\Callback\FacebookReceiptOrigin;
 use SymSvel\Module\FacebookLogin\Identity\FacebookExternalProvider;
 use SymSvel\Module\FacebookLogin\Identity\FacebookSecurityContributor;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettingProvider;
@@ -54,10 +56,18 @@ final class FacebookLoginBundle extends AbstractBundle
                 ->setArgument('$db', new Reference('doctrine.dbal.default_connection'));
         }
 
+        $builder->register(FacebookReceiptOrigin::class)->setAutowired(true);
+        $builder->register(FacebookNotificationController::class)->setAutowired(true)->addTag('controller.service_arguments');
+
         // Do not autowire the shared Symfony HTTP client: it may expose OAuth credentials.
         $builder->register(FacebookOAuthClient::class)
             ->setFactory([FacebookOAuthClient::class, 'create'])
             ->setAutowired(false)
             ->setPublic(false);
+    }
+
+    public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
+    {
+        $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
     }
 }

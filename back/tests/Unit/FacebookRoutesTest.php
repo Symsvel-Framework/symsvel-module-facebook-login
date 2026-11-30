@@ -9,6 +9,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use SymSvel\Module\FacebookLogin\FacebookLoginBundle;
 use SymSvel\Module\FacebookLogin\Controller\FacebookLoginController;
 use SymSvel\Module\FacebookLogin\Controller\FacebookProfileController;
+use SymSvel\Module\FacebookLogin\Controller\FacebookNotificationController;
 
 final class FacebookRoutesTest extends TestCase
 {
@@ -25,11 +26,11 @@ final class FacebookRoutesTest extends TestCase
             '        namespace: SymSvel\Module\FacebookLogin\Controller', '    type: attribute', '',
         ], $package['files']['config/routes/facebook-login.yaml']['contents']);
         $actual = [];
-        foreach ([FacebookLoginController::class, FacebookProfileController::class] as $class) {
+        foreach ([FacebookLoginController::class, FacebookProfileController::class, FacebookNotificationController::class] as $class) {
             foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 foreach ($method->getAttributes(Route::class) as $attribute) {
                     $route = $attribute->newInstance();
-                    self::assertSame(['POST'], $route->methods);
+                    self::assertSame($route->name === 'symsvel_facebook_deletion_status' ? ['GET'] : ['POST'], $route->methods);
                     self::assertArrayNotHasKey($route->name, $actual);
                     $actual[$route->name] = $route->path;
                 }
@@ -37,6 +38,9 @@ final class FacebookRoutesTest extends TestCase
         }
         ksort($actual);
         self::assertSame([
+            'symsvel_facebook_data_deletion' => '/apiopen/facebook-login/data-deletion',
+            'symsvel_facebook_deauthorize' => '/apiopen/facebook-login/deauthorize',
+            'symsvel_facebook_deletion_status' => '/apiopen/facebook-login/deletion-status',
             'symsvel_facebook_login_start' => '/apiopen/facebook-login/start',
             'symsvel_facebook_login_status' => '/apiopen/facebook-login/status',
             'symsvel_facebook_profile_complete' => '/api/facebook-login/profile/complete',
