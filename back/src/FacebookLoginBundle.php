@@ -9,6 +9,9 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
+use SymSvel\Module\FacebookLogin\Callback\FacebookCallbackReceipts;
+use SymSvel\Module\FacebookLogin\Callback\FacebookRevocationFence;
+use SymSvel\Module\FacebookLogin\Callback\FacebookNotificationProcessor;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAuthorizationFlow;
 use SymSvel\Module\FacebookLogin\Identity\FacebookIdentityStore;
@@ -42,6 +45,14 @@ final class FacebookLoginBundle extends AbstractBundle
 
         $builder->register(FacebookLoginController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(FacebookProfileController::class)->setAutowired(true)->addTag('controller.service_arguments');
+
+        $builder->register(FacebookCallbackReceipts::class)->setAutowired(true)
+            ->setArgument('$db', new Reference('doctrine.dbal.default_connection'))
+            ->setArgument('$secret', '%kernel.secret%');
+        foreach ([FacebookRevocationFence::class, FacebookNotificationProcessor::class] as $service) {
+            $builder->register($service)->setAutowired(true)
+                ->setArgument('$db', new Reference('doctrine.dbal.default_connection'));
+        }
 
         // Do not autowire the shared Symfony HTTP client: it may expose OAuth credentials.
         $builder->register(FacebookOAuthClient::class)

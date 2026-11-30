@@ -47,6 +47,14 @@ final readonly class FacebookIdentityStore
         return $owner === false ? null : (int) $owner;
     }
 
+    /** Exact current association epoch, under the existing owner transaction. */
+    public function association(string $hash, bool $lock = false): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $hash)) return null;
+        $row = $this->db->fetchAssociative($this->lock('SELECT user_id, linked_at FROM '.self::TABLE.' WHERE subject_hash = ?', $lock), [$hash]);
+        return $row === false ? null : ['user_id' => (int) $row['user_id'], 'linked_at' => (int) $row['linked_at']];
+    }
+
     public function hasIdentity(int $userId, bool $lock = false): bool
     {
         if ($userId < 1) {

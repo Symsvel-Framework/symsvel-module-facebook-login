@@ -36,7 +36,7 @@ final readonly class FacebookAttemptStore
 
     private function requireAutocommit(): void
     {
-        if ($this->db->isTransactionActive()) {
+        if ($this->db->isTransactionActive() || !$this->db->isAutoCommit()) {
             throw new \LogicException('Facebook authorization must commit before any remote exchange.');
         }
     }
@@ -127,16 +127,20 @@ final readonly class FacebookAttemptStore
     }
 
     /** One completion per spent link, inside the confirmed local credential transaction. */
-    public function finishLink(#[\SensitiveParameter] string $state, #[\SensitiveParameter] string $proof, string $configuration, int $userId, string $identityHash, \DateTimeImmutable $now): bool
+    public function finishLink(#[\SensitiveParameter] string $state, #[\SensitiveParameter] string $proof, string $configuration, int $userId, string $identityHash, \DateTimeImmutable $now, ?int $blockedBefore = null): bool
     {
         $this->requireOwnerTransaction();
         if (!self::valid($proof, $configuration, 'link', $userId) || !self::validGrantInput($state, $identityHash, $userId)) {
             return false;
         }
-        return $this->db->executeStatement(
-            'UPDATE '.self::TABLE.' SET grant_subject_hash = ? WHERE state_hash = ? AND proof_hash = ? AND configuration_hash = ? AND user_id = ? AND mode = ? AND consumed_at IS NOT NULL AND grant_subject_hash IS NULL AND expires_at > ?',
-            [$identityHash, $this->digest('state', $state), $this->digest('proof', $proof), $configuration, $userId, 'link', $now->getTimestamp()],
-        ) === 1;
+        $sql = 'UPDATE '.self::TABLE.' SET grant_subject_hash = ? WHERE state_hash = ? AND proof_hash = ? AND configuration_hash = ? AND user_id = ? AND mode = ? AND consumed_at IS NOT NULL AND grant_subject_hash IS NULL AND expires_at > ?';
+        $params = [$identityHash, $this->digest('state', $state), $this->digest('proof', $proof), $configuration, $userId, 'link', $now->getTimestamp()];
+        if ($blockedBefore !== null) {
+            // Link attempts retain their original start + TTL expiry.
+            $sql .= ' AND expires_at > ?';
+            $params[] = $blockedBefore + self::TTL;
+        }
+        return $this->db->executeStatement($sql, $params) === 1;
     }
 
     /** Caller owns the local account transaction, including native session revocation if required. */

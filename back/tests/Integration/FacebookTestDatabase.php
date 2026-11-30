@@ -13,6 +13,7 @@ use DoctrineMigrations\Version20261130090000;
 use DoctrineMigrations\Version20261130090001;
 use DoctrineMigrations\Version20261130090002;
 use DoctrineMigrations\Version20261130090004;
+use DoctrineMigrations\Version20261130090005;
 use Psr\Log\NullLogger;
 
 /** Test-only helper; never drop an existing application table. */
@@ -22,6 +23,7 @@ final class FacebookTestDatabase
         'symsvel_facebook_login_attempts' => Version20261130090000::class,
         'symsvel_facebook_login_identities' => Version20261130090001::class,
         'symsvel_facebook_login_receipts' => Version20261130090004::class,
+        'symsvel_facebook_login_fences' => Version20261130090005::class,
     ];
     private array $params;
     private ?string $path = null;
@@ -67,6 +69,7 @@ final class FacebookTestDatabase
         require_once dirname(__DIR__, 3).'/Migration/Version20261130090001.php';
         require_once dirname(__DIR__, 3).'/Migration/Version20261130090002.php';
         require_once dirname(__DIR__, 3).'/Migration/Version20261130090004.php';
+        require_once dirname(__DIR__, 3).'/Migration/Version20261130090005.php';
         $schema = new Schema();
         foreach (self::MIGRATIONS as $migration) {
             (new $migration($db, new NullLogger()))->up($schema);

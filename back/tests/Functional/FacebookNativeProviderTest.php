@@ -28,6 +28,10 @@ use SymSvel\Module\Auth\Token\DbalTokenStore;
 use SymSvel\Module\Auth\Token\TokenIssuer;
 use SymSvel\Module\Auth\Token\TokenFactory;
 use SymSvel\Module\FacebookLogin\Identity\FacebookProfile;
+use SymSvel\Module\FacebookLogin\Callback\FacebookRevocationFence;
+use SymSvel\Module\FacebookLogin\Callback\FacebookNotificationProcessor;
+use SymSvel\Module\FacebookLogin\Callback\FacebookCallbackReceipts;
+use SymSvel\Module\Users\Service\InactiveUsers;
 use SymSvel\Module\Users\Auth\UserIdentityProvider;
 use SymSvel\Module\Users\Entity\User;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
@@ -74,7 +78,7 @@ final class FacebookNativeProviderTest extends TestCase
         $root = dirname(__DIR__, 3);
         foreach ([
             $root.'/vendor/symsvel-framework/module-users/Migration/' => ['20200101000230', '20261115000002', '20261117000002', '20261127134501', '20261128101501'],
-            $root.'/Migration/' => ['20261130090000', '20261130090001', '20261130090002', '20261130090003', '20261130090004'],
+            $root.'/Migration/' => ['20261130090000', '20261130090001', '20261130090002', '20261130090003', '20261130090004', '20261130090005'],
         ] as $directory => $versions) {
             foreach ($versions as $version) {
                 require_once $directory.'Version'.$version.'.php';
@@ -200,7 +204,7 @@ final class FacebookNativeProviderTest extends TestCase
         };
         $confirmation = new AppCredentialConfirmation($access, $tokens, $owners, new PasswordResetLimiter($this->db, str_repeat('k', 32)), [$factor]);
         $makeProfile = fn () => new FacebookProfile(new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens,
-            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts));
+            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), new FacebookRevocationFence($this->db));
         $issuer = new TokenIssuer($tokens, new TokenFactory());
         $session = $issuer->issue(new TokenSubject('app', 1), $this->now)->access->raw;
         $other = $issuer->issue(new TokenSubject('app', 2), $this->now)->access->raw;
@@ -310,7 +314,7 @@ final class FacebookNativeProviderTest extends TestCase
         $access = new AccessTokenVerifier($tokens);
         $confirmation = new AppCredentialConfirmation($access, $tokens, $owners, new PasswordResetLimiter($this->db, str_repeat('k', 32)));
         $profile = new FacebookProfile(new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens,
-            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts));
+            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts), new FacebookRevocationFence($this->db));
         $controller = new FacebookProfileController(new TrustedAppOrigin('prod', 'https://app.example.test'), $profile);
         $issuer = new TokenIssuer($tokens, new TokenFactory());
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -328,6 +332,90 @@ final class FacebookNativeProviderTest extends TestCase
         $this->assertTechnicalResponse($controller->unlink($this->request($path.'unlink', ['password' => 'local-fixture-password', 'factor_code' => null, 'user_id' => 2], $session)), 400, 'invalid_request');
         self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts'));
         self::assertFalse($this->identities->hasIdentity(1));
+    }
+
+    private function signedNotification(string $subject, int $issuedAt): string
+    {
+        $encode = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+        $payload = $encode(json_encode(['algorithm' => 'HMAC-SHA256', 'user_id' => $subject, 'issued_at' => $issuedAt], JSON_THROW_ON_ERROR));
+        return $encode(hash_hmac('sha256', $payload, str_repeat('a', 32), true)).'.'.$payload;
+    }
+
+    public function testNotificationOnDisabledProviderAndOwnerPreservesLocalAccountAndOtherSessions(): void
+    {
+        $this->user(1);
+        $this->user(2);
+        $this->link(1);
+        $this->link(2, '789');
+        $tokens = new DbalTokenStore($this->db);
+        $issuer = new TokenIssuer($tokens, new TokenFactory());
+        $access = new AccessTokenVerifier($tokens);
+        $first = $issuer->issue(new TokenSubject('app', 1), $this->now)->access->raw;
+        $second = $issuer->issue(new TokenSubject('app', 2), $this->now)->access->raw;
+        $snapshot = $this->settings->current();
+        self::assertNotNull($snapshot);
+        self::assertNotNull($this->attempts->start(self::PROOF, $snapshot->fingerprint(), '127.0.0.1', $this->now, 'link', 1));
+        $this->db->update('symsvel_users', ['enabled' => false], ['id' => 1]);
+        $this->manager->set('facebook-login.enabled', '0');
+        $this->manager->flush();
+        $fences = new FacebookRevocationFence($this->db);
+        $receipts = new FacebookCallbackReceipts($this->db, str_repeat('s', 32));
+        $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, $receipts, $fences);
+        $now = $this->now->modify('+10 seconds');
+        $raw = $this->signedNotification('456', $now->getTimestamp());
+        self::assertNull($processor->process('invalid', $now));
+        $code = $processor->process($raw, $now);
+        self::assertNotNull($code);
+        self::assertTrue($receipts->isComplete($code, $now));
+        self::assertFalse($this->identities->hasIdentity(1));
+        self::assertTrue($this->identities->hasIdentity(2));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts WHERE user_id = 1'));
+        self::assertNull($access->verify($first, 'app', $now));
+        self::assertNotNull($access->verify($second, 'app', $now));
+        self::assertSame(2, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_users'));
+        self::assertSame('local1@example.org', $this->db->fetchOne('SELECT email FROM symsvel_users WHERE id = 1'));
+        self::assertSame($code, $processor->process($raw, $now));
+        $identity = FacebookIdentity::fromInspectedProfile('123', '456', ['id' => '456'], false);
+        self::assertNotNull($identity);
+        $this->db->transactional(fn () => $this->identities->attach($identity, 1, $now->modify('+20 seconds')));
+        self::assertSame($code, $processor->process($raw, $now->modify('+21 seconds')));
+        self::assertTrue($this->identities->hasIdentity(1));
+        $old = $this->signedNotification('456', $now->getTimestamp() + 1);
+        self::assertNotNull($processor->process($old, $now->modify('+21 seconds')));
+        self::assertTrue($this->identities->hasIdentity(1));
+        $rotated = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('t', 32)), $fences);
+        self::assertNull($rotated->process($raw, $now->modify('+21 seconds')));
+        self::assertTrue($this->identities->hasIdentity(1));
+    }
+
+    public function testNotificationBeforeAssociationFencesOnlyOlderLinkAttempts(): void
+    {
+        $this->user(1);
+        $snapshot = $this->settings->current();
+        self::assertNotNull($snapshot);
+        $fences = new FacebookRevocationFence($this->db);
+        $tokens = new DbalTokenStore($this->db);
+        $processor = new FacebookNotificationProcessor($this->db, $tokens, new InactiveUsers($this->db), $this->settings,
+            $this->identities, $this->attempts, new FacebookCallbackReceipts($this->db, str_repeat('s', 32)), $fences);
+        $old = $this->attempts->start(self::PROOF, $snapshot->fingerprint(), '127.0.0.1', $this->now, 'link', 1);
+        self::assertNotNull($old);
+        $now = $this->now->modify('+10 seconds');
+        self::assertNotNull($processor->process($this->signedNotification('456', $now->getTimestamp()), $now));
+        self::assertTrue($this->attempts->consume($old->state, self::PROOF, $snapshot->fingerprint(), $now, 'link', 1));
+        $hash = FacebookIdentityStore::scopedKey('123', '456');
+        $this->db->transactional(function () use ($fences, $hash, $old, $snapshot, $now): void {
+            self::assertSame($now->getTimestamp(), $fences->blockedBefore($hash, $now));
+            self::assertNull($fences->blockedBefore(FacebookIdentityStore::scopedKey('123', '789'), $now));
+            self::assertFalse($this->attempts->finishLink($old->state, self::PROOF, $snapshot->fingerprint(), 1, $hash, $now, $fences->blockedBefore($hash, $now)));
+        });
+        $later = $now->modify('+11 seconds');
+        $new = $this->attempts->start(self::PROOF, $snapshot->fingerprint(), '127.0.0.1', $later, 'link', 1);
+        self::assertNotNull($new);
+        self::assertTrue($this->attempts->consume($new->state, self::PROOF, $snapshot->fingerprint(), $later, 'link', 1));
+        self::assertTrue($this->db->transactional(fn () => $this->attempts->finishLink($new->state, self::PROOF, $snapshot->fingerprint(), 1, $hash, $later, $fences->blockedBefore($hash, $later))));
+        self::assertSame(1, $fences->cleanup($now->modify('+301 seconds')));
     }
 
     public function testNativeOwnerGuardAndErasureCascade(): void

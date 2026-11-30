@@ -12,6 +12,7 @@ use SymSvel\Module\Auth\Token\TokenSubject;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAuthorizationFlow;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettings;
+use SymSvel\Module\FacebookLogin\Callback\FacebookRevocationFence;
 
 /** Profile operations never issue an external or native session. */
 final readonly class FacebookProfile
@@ -25,6 +26,7 @@ final readonly class FacebookProfile
         private FacebookAuthorizationFlow $flow,
         private FacebookIdentityStore $identities,
         private FacebookSecurityContributor $erasure,
+        private FacebookRevocationFence $fences,
     ) {}
 
     public function status(#[\SensitiveParameter] string $access, \DateTimeImmutable $now): ?array
@@ -68,7 +70,8 @@ final readonly class FacebookProfile
                     if ($confirmed != $subject) return false;
                     $current = $this->settings->current(true);
                     if ($current === null || !hash_equals($fingerprint, $current->fingerprint())) return false;
-                    if (!$this->attempts->finishLink($state, $proof, $fingerprint, $confirmed->id, FacebookIdentityStore::key($identity), $now)) return false;
+                    $hash = FacebookIdentityStore::key($identity);
+                    if (!$this->attempts->finishLink($state, $proof, $fingerprint, $confirmed->id, $hash, $now, $this->fences->blockedBefore($hash, $now))) return false;
                     if ($this->identities->owner($identity, true) !== null || $this->identities->hasIdentity($confirmed->id, true)) {
                         throw new \DomainException('Association unavailable.');
                     }

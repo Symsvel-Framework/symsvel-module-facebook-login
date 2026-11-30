@@ -28,6 +28,21 @@ final readonly class FacebookCallbackReceipts
         return hash_hmac('sha256', "facebook-receipt\0".$purpose."\0".$fingerprint, $this->secret);
     }
 
+    /** Stable envelope namespace survives a rotation of the local receipt secret. */
+    private function eventKey(FacebookSignedRequest $event): string
+    {
+        return hash('sha256', "facebook-receipt-event\0".$event->fingerprint);
+    }
+
+    public function hasEvent(FacebookSignedRequest $event): bool
+    {
+        $sql = 'SELECT event_hash FROM '.self::TABLE.' WHERE event_hash = ?';
+        if ($this->db->isTransactionActive() && !$this->db->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\SQLitePlatform) {
+            $sql .= ' FOR UPDATE';
+        }
+        return $this->db->fetchOne($sql, [$this->eventKey($event)]) !== false;
+    }
+
     /** Stable opaque code for an already completed, still retained envelope. */
     public function existing(FacebookSignedRequest $event, \DateTimeImmutable $now): ?string
     {
@@ -52,7 +67,7 @@ final readonly class FacebookCallbackReceipts
         }
         $code = $this->digest('confirmation', $event->fingerprint);
         $this->db->insert(self::TABLE, [
-            'event_hash' => $this->digest('event', $event->fingerprint),
+            'event_hash' => $this->eventKey($event),
             'code_hash' => hash('sha256', $code),
             'expires_at' => $now->getTimestamp() + self::RETENTION_SECONDS,
         ]);

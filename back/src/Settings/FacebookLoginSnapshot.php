@@ -11,9 +11,9 @@ final readonly class FacebookLoginSnapshot
 {
     private function __construct(public FacebookConfiguration $configuration, private string $revision) {}
 
-    public static function fromSettings(#[\SensitiveParameter] array $values, string $origin, string $revision): ?self
+    public static function fromSettings(#[\SensitiveParameter] array $values, string $origin, string $revision, bool $requireEnabled = true): ?self
     {
-        if (($values['facebook-login.enabled'] ?? null) !== '1'
+        if (($requireEnabled && ($values['facebook-login.enabled'] ?? null) !== '1')
             || !preg_match('/^[a-f0-9]{64}$/D', $revision)) {
             return null;
         }

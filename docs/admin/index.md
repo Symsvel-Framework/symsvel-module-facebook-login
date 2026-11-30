@@ -36,3 +36,6 @@ EN: optional trackers, including Meta Pixel, must never execute on the Facebook 
 FR : ne pas configurer les URLs de notification Meta à ce stade. Le stockage des reçus est en qualification ; aucun callback public n'est encore disponible.
 
 EN: do not configure Meta notification URLs yet. Receipt storage is under qualification; no public notification endpoint is available.
+
+FR : le traitement interne des notifications Facebook ne supprime ni le compte SymSvel ni ses données métier. Un fournisseur désactivé reste traitable tant que ses credentials sont valides. Ne pas enregistrer les URLs Meta avant la qualification des endpoints et de la politique de rotation/purge.
+EN: internal notifications erase provider-specific data only, never the SymSvel account or business records. Disabled login remains processable with valid credentials. Do not configure Meta callback URLs until HTTP, key rotation and cleanup qualification.
