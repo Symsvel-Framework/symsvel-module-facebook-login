@@ -73,3 +73,5 @@ Correctif 4B.2a : checkout Google déplacé via clone Git local vers une racine 
 4C.1 : CI verte 46424947693 (6/6). 4C.2a : Google 326010d (46424675712 vert), protection watermark/grant et tests rotation/concurrence, CI en attente. EN: latest qualified Google pin and notification safeguards; deterministic interleavings plus database contention, pending QA. Full HTTP contention and delayed worker timing remain unqualified.
 
 4C.2a : CI verte 46427184481 (6/6). 4C.3 : parcours natif Google adapté à Facebook avec garde supplémentaire des reçus, distribution et contrôle FR/EN, trois refus, retrait/réinstallation et préservation de Google. CI à qualifier ; ne pas lancer de CT de retrait réel avec reçu valide. EN: full disposable native removal/reinstall path pending QA; stop callbacks and wait for receipt expiry before real removal. Global migration registration and shared integration remain pending.
+
+Correctif 4C.3 : run 46428295815 interrompu au format des dictionnaires App ; FR/EN alignés sur le format natif Google, 26 clés conservées. EN: fixed native dictionary export syntax; full distribution/removal/reinstall CI pending.

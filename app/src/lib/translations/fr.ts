@@ -25,4 +25,4 @@ export default {
   "forbidden": "Cette requête n’est pas autorisée.",
   "unavailable": "Cette action est indisponible. Réessayez plus tard.",
   "linkFailed": "Impossible d’associer Facebook. Vérifiez vos identifiants locaux et recommencez."
-};
+} as const;

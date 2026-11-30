@@ -25,4 +25,4 @@ export default {
   "forbidden": "This request is not allowed.",
   "unavailable": "This action is unavailable. Try again later.",
   "linkFailed": "Could not link Facebook. Check your local credentials and start again."
-};
+} as const;
