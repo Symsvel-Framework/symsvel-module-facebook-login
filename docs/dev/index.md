@@ -104,3 +104,5 @@ Correctif CI 4B.1 bis : les dépôts publics SymSvel sont résolus via le driver
 
 ## Lot 4B.2a / Dual-provider Back qualification
 FR : le Back jetable assemble Facebook et la dernière révision verte Google ; vérifie routes, migrations, Settings, isolation des tentatives/grants, effacement ciblé par notification Meta et anonymisation native Users des deux associations. EN: the disposable Back installs both qualified providers, verifies routes, migrations and independent settings, rejects cross-provider state/grants, and checks provider-only notification erasure plus native Users anonymization. The GDPR policy coordinator and dual-provider browser integration remain separate release gates.
+
+Correctif 4B.2a : les deux path repositories doivent pointer vers des racines réelles disjointes. Le clone local Google conserve le SHA et les contrôles natifs de propriété Settings ; la fixture refuse tout emboîtement. EN: disjoint canonical module roots are mandatory; the local Google clone retains the exact Git revision. Native Settings ownership remains unchanged. Fresh QA required.

@@ -9,6 +9,13 @@ if ($root === false || !is_file($root.'/vendor/autoload.php') ||
     realpath($root.'/vendor/symsvel-framework/module-facebook-login') !== realpath(dirname(__DIR__, 4))) {
     throw new RuntimeException('An isolated installed Back qualification directory is required.');
 }
+$facebookSource = realpath($root.'/vendor/symsvel-framework/module-facebook-login');
+$googleSource = realpath($root.'/vendor/symsvel-framework/module-google-login');
+if ($facebookSource === false || $googleSource === false || !is_link($root.'/vendor/symsvel-framework/module-google-login')
+    || str_starts_with($facebookSource.DIRECTORY_SEPARATOR, $googleSource.DIRECTORY_SEPARATOR)
+    || str_starts_with($googleSource.DIRECTORY_SEPARATOR, $facebookSource.DIRECTORY_SEPARATOR)) {
+    throw new RuntimeException('Installed provider source roots must be disjoint.');
+}
 require $root.'/vendor/autoload.php';
 
 $facebookBundle = \SymSvel\Module\FacebookLogin\FacebookLoginBundle::class;

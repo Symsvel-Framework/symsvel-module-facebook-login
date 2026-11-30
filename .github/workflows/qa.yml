@@ -121,6 +121,7 @@ jobs:
           repository: Symsvel-Framework/symsvel-module-google-login
           ref: 3bcec9530b384435bc7c3e0ae5040bc63973a0b0
           path: qualification-google
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -133,16 +134,23 @@ jobs:
         run: |
           set -euo pipefail
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
-          target="$(mktemp -d)"
-          trap 'rm -rf "$target"' EXIT
+          workspace="$(mktemp -d)"
+          trap 'rm -rf "$workspace"' EXIT
+          target="$workspace/backend"
+          google_source="$workspace/google-login"
+          mkdir -p "$target"
           head="$(git rev-parse HEAD)"
+          # The Settings ownership pass checks real paths. Nested module roots are ambiguous.
+          # Preserve Git metadata for Composer's exact path-repository reference.
+          git clone --local --no-hardlinks "$PWD/qualification-google" "$google_source"
+          test "$(git -C "$google_source" rev-parse HEAD)" = "3bcec9530b384435bc7c3e0ae5040bc63973a0b0"
           git -C qualification-back archive HEAD | tar -x -C "$target"
           rm "$target/composer.lock"
           php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
-          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --prepare "$head" "$PWD/qualification-google"
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --prepare "$head" "$google_source"
           php back/tests/Fixtures/Composer/use-public-git.php "$target/composer.json"
           composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
-          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head" "$PWD/qualification-google"
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head" "$google_source"
           composer --working-dir="$target" audit --locked
           # Only Symfony Runtime is authorized by the disposable root manifest.
           composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist

@@ -17,6 +17,13 @@ if ($googleSource === false || !is_file($googleSource.'/composer.json') || $sour
     throw new RuntimeException('A separate native fixture directory and Facebook Login HEAD are required.');
 }
 
+// Settings ownership is based on canonical source paths, not package names.
+$sourcePrefix = rtrim($source, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+$googlePrefix = rtrim($googleSource, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+if (str_starts_with($sourcePrefix, $googlePrefix) || str_starts_with($googlePrefix, $sourcePrefix)) {
+    throw new RuntimeException('Qualification requires disjoint Google and Facebook source roots.');
+}
+
 $pins = [
     'module-auth' => ['dev-feat/external-app-login', '4470541a092508162e12ee525d4226599306525e'],
     'module-settings' => ['dev-feat/persisted-setting-revisions', 'dae55b15855fd8cc63b802d58348eb0f3ef9cb8a'],

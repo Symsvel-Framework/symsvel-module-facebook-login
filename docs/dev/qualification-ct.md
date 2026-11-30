@@ -61,3 +61,5 @@ Correctif 4B.1 : validation Composer stricte conservée, référence TwoFactor c
 Correctif 4B.1 bis : échec d'authentification GitHub en résolution Composer (run 46408212378), driver Git natif et jeton CI en lecture dans les fixtures. CI complète à revalider. EN: GitHub authentication failure during resolution; CI-only Git transport and read token. Full QA pending.
 
 4B.1 : CI verte 46409549769 (6/6). Lot 4B.2a : Google Login 3bcec9530b384435bc7c3e0ae5040bc63973a0b0 ajouté à l'assemblage Back isolé (46407646832 vert), tests de coexistence et anonymisation native en attente de CI. EN: dual-provider Back and native anonymization tests pending QA; no live provider exchange or full GDPR coordinator validation.
+
+Correctif 4B.2a : checkout Google déplacé via clone Git local vers une racine disjointe, contrôlée avant résolution et démarrage du kernel. EN: separate canonical source roots prevent ambiguous Settings ownership. Dual-provider QA pending.
