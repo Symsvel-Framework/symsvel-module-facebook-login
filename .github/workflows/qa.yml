@@ -199,6 +199,12 @@ jobs:
           repository: Symsvel-Framework/symsvel-module-tracking
           ref: 341ab184562177697205f68d00f1cefeca92113a
           path: qualification-tracking
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-google-login
+          ref: 3bcec9530b384435bc7c3e0ae5040bc63973a0b0
+          path: browser-google
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -279,6 +285,23 @@ jobs:
           npm run check
           npm run lint
           npx playwright test e2e/facebook-login-tracking.e2e.ts --workers=1
+      - name: Assemble Google alongside Facebook in the disposable App
+        run: |
+          mkdir -p assembled-app/src/lib/modules/google-login/routes/google-login/callback assembled-app/src/routes/google-login/callback assembled-app/src/lib/translations/google-login
+          cp browser-google/app/src/lib/modules/google-login/*.ts browser-google/app/src/lib/modules/google-login/*.svelte browser-google/app/src/lib/modules/google-login/*.png browser-google/app/src/lib/modules/google-login/*.woff2 browser-google/app/src/lib/modules/google-login/*.txt assembled-app/src/lib/modules/google-login/
+          cp browser-google/app/src/lib/translations/*.ts assembled-app/src/lib/translations/google-login/
+          cp browser-google/app/src/routes/google-login/callback/+page.svelte assembled-app/src/lib/modules/google-login/routes/google-login/callback/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/google-login/routes/google-login/callback/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/google-login/callback/+page.svelte
+          cp app/tests/facebook-google-coexistence.e2e.ts assembled-app/e2e/facebook-google-coexistence.e2e.ts
+      - name: Qualify both providers in one App
+        working-directory: assembled-app
+        run: |
+          npm run format
+          npm run check
+          npm run lint
+          npm run build
+          npx playwright test e2e/facebook-google-coexistence.e2e.ts --workers=1
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
