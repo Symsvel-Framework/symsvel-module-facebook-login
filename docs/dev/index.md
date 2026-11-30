@@ -65,3 +65,7 @@ All endpoints use POST and the trusted App origin, with native App bearer authen
 
 FR : la recette reste non publiée ; le test de cohérence des six routes ne remplace pas le test d'import réel Tooling ni le kernel assemblé. Maintenir le module désactivé jusqu'à qualification.
 EN: the Flex recipe remains unpublished. Attribute checks do not replace assembled routing/container qualification.
+
+## Lot 3D.1 / Native App entry
+FR : LoginAction et le callback Svelte utilisent les services App natifs. La preuve d'onglet est consommée une seule fois, l'URL est nettoyée avant l'appel Auth, et l'association exige la session et les identifiants locaux. Les textes sont dans les dictionnaires natifs FR/EN (clés app.facebook-login.*), avec fallback EN et tests de cohérence. La CI assemble l'App épinglée dans un workspace jetable ; elle ajoute uniquement dans cette copie le callback Facebook aux routes publiques et à l'exclusion du Tracking. Le raccordement hôte définitif et les tests navigateur restent nécessaires avant tout déploiement.
+EN: native login extension, browser-bound callback and FR/EN dictionaries with EN fallback. The CI uses a pinned disposable App fixture; the actual host must register Facebook as a public external-auth callback and suppress privacy/tracking runtimes there. Browser qualification, profile panel, branding and real Meta CT remain pending.

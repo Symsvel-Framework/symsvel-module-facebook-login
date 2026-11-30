@@ -81,3 +81,46 @@ jobs:
         run: |
           php -r 'if (!function_exists("pcntl_fork")) exit(1);'
           vendor/bin/phpunit -c back/phpunit.xml.dist back/tests/Integration
+
+  app-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: d7969ca135a8252a3a7ae68cabb311a2801db539
+          path: assembled-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: assembled-app/package-lock.json
+      - name: Assemble Facebook module into disposable App fixture
+        run: |
+          mkdir -p assembled-app/src/lib/modules/facebook-login/routes/facebook-login/callback assembled-app/src/routes/facebook-login/callback assembled-app/src/lib/translations/facebook-login
+          cp app/src/lib/modules/facebook-login/*.ts app/src/lib/modules/facebook-login/*.svelte assembled-app/src/lib/modules/facebook-login/
+          cp app/src/lib/translations/*.ts assembled-app/src/lib/translations/facebook-login/
+          cp app/src/routes/facebook-login/callback/+page.svelte assembled-app/src/lib/modules/facebook-login/routes/facebook-login/callback/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/facebook-login/routes/facebook-login/callback/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/facebook-login/callback/+page.svelte
+          cp app/tests/facebook-login.test.ts assembled-app/src/lib/modules/facebook-login/flow.test.ts
+          # Fixture only: the native host must ultimately register both providers' callbacks.
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'assembled-app/src/lib/app/public-routes.ts';
+          const source = readFileSync(path, 'utf8');
+          const publicMarker = "'/google-login/callback'].includes(";
+          const callbackMarker = "=== '/google-login/callback';";
+          if (!source.includes(publicMarker) || !source.includes(callbackMarker)) throw new Error('Unexpected pinned App contract');
+          writeFileSync(path, source.replace(publicMarker, "'/google-login/callback', '/facebook-login/callback'].includes(")
+            .replace(callbackMarker, "=== '/google-login/callback' || path.replace(/\\/$/, '') === '/facebook-login/callback';"));
+          NODE
+      - name: Check assembled App
+        working-directory: assembled-app
+        run: |
+          npm ci
+          npm run format
+          npm run check
+          npm run lint
+          npm run build
+          npm run test:unit -- --run --project server

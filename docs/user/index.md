@@ -9,3 +9,7 @@ Coming to the App only. No login button is active yet. A Facebook email address 
 ## Association et dissociation / Link and unlink
 FR : après inscription et confirmation de votre adresse, vous pourrez associer Facebook depuis votre profil App en confirmant votre mot de passe et, le cas échéant, votre code de sécurité. La dissociation exigera la même confirmation et fermera vos sessions SymSvel. Elle restera possible si le fournisseur est désactivé. Cette interface n'est pas encore disponible.
 EN: after native registration and email confirmation, you will be able to link Facebook in your App profile by confirming your password and local security code if enabled. Unlinking requires the same confirmation and revokes your SymSvel sessions, even when Facebook is disabled. The interface is not available yet.
+
+## Connexion Facebook / Facebook sign-in
+FR : le bouton de connexion n'apparaît que si Facebook Login est activé et correctement configuré. Votre compte local doit avoir été associé au préalable. La confirmation de sécurité SymSvel reste applicable. Cette interface est en qualification et n'est pas encore publiée.
+EN: the sign-in button appears only when Facebook Login is enabled and configured. Your local account must already be linked; native SymSvel security confirmation still applies. This interface is in qualification and has not been released.
