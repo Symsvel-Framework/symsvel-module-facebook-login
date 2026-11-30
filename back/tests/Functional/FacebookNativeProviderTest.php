@@ -14,6 +14,20 @@ use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use SymSvel\Module\Auth\Token\TokenSubject;
+use SymSvel\Module\Auth\Identity\AppCredentialConfirmation;
+use SymSvel\Module\Auth\Identity\AuthenticatedTokenResolver;
+use SymSvel\Module\Auth\Identity\ContextIdentityProvider;
+use SymSvel\Module\Auth\Identity\PasswordResetLimiter;
+use SymSvel\Module\Auth\Identity\AppFactorConfirmation;
+use SymSvel\Module\Auth\Identity\SecondFactorChallenge;
+use SymSvel\Module\Auth\Identity\SecondFactorVerified;
+use SymSvel\Module\Auth\Schema\AuthTokenSchema;
+use SymSvel\Module\Auth\Schema\PasswordResetLimitSchema;
+use SymSvel\Module\Auth\Token\AccessTokenVerifier;
+use SymSvel\Module\Auth\Token\DbalTokenStore;
+use SymSvel\Module\Auth\Token\TokenIssuer;
+use SymSvel\Module\Auth\Token\TokenFactory;
+use SymSvel\Module\FacebookLogin\Identity\FacebookProfile;
 use SymSvel\Module\Users\Auth\UserIdentityProvider;
 use SymSvel\Module\Users\Entity\User;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
@@ -50,6 +64,8 @@ final class FacebookNativeProviderTest extends TestCase
         $this->db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $this->db->executeStatement('PRAGMA foreign_keys = ON');
         $schema = new Schema();
+        AuthTokenSchema::apply($schema);
+        PasswordResetLimitSchema::apply($schema);
         $root = dirname(__DIR__, 3);
         foreach ([
             $root.'/vendor/symsvel-framework/module-users/Migration/' => ['20200101000230', '20261115000002', '20261117000002', '20261127134501', '20261128101501'],
@@ -97,7 +113,7 @@ final class FacebookNativeProviderTest extends TestCase
     private function user(int $id): void
     {
         $this->db->insert('symsvel_users', [
-            'id' => $id, 'email' => 'local'.$id.'@example.org', 'password_hash' => 'fixture',
+            'id' => $id, 'email' => 'local'.$id.'@example.org', 'password_hash' => password_hash('local-fixture-password', PASSWORD_ARGON2ID),
             'enabled' => true, 'created_at' => '2026-11-30 00:00:00', 'email_verified_at' => '2026-11-30 00:00:00',
         ]);
     }
@@ -109,7 +125,7 @@ final class FacebookNativeProviderTest extends TestCase
         $this->db->transactional(fn () => $this->identities->attach($identity, $id, $this->now));
     }
 
-    private function provider(string $subject = '456'): FacebookExternalProvider
+    private function flow(string $subject = '456'): FacebookAuthorizationFlow
     {
         $http = new MockHttpClient([
             new MockResponse('{"access_token":"fixture","token_type":"bearer"}'),
@@ -118,8 +134,13 @@ final class FacebookNativeProviderTest extends TestCase
                 'scopes' => ['public_profile', 'email']]], JSON_THROW_ON_ERROR)),
             new MockResponse(json_encode(['id' => $subject, 'email' => 'local1@example.org'], JSON_THROW_ON_ERROR)),
         ]);
+        return new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http));
+    }
+
+    private function provider(string $subject = '456'): FacebookExternalProvider
+    {
         return new FacebookExternalProvider($this->db, $this->status, $this->settings,
-            new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http)), $this->attempts, $this->identities);
+            $this->flow($subject), $this->attempts, $this->identities);
     }
 
     private function state(int $offset = 0): string
@@ -158,6 +179,65 @@ final class FacebookNativeProviderTest extends TestCase
         $this->manager->set('facebook-login.enabled', '1');
         $this->manager->flush();
         self::assertFalse($this->db->transactional(fn () => $provider->allows($grant->subject, $grant->reference, $now)));
+    }
+
+    public function testProfileRequiresPasswordFactorAndExactOwnerAndRevokesSessionsOnUnlink(): void
+    {
+        $this->user(1);
+        $this->user(2);
+        $owners = new ContextIdentityProvider([$this->status]);
+        $tokens = new DbalTokenStore($this->db);
+        $access = new AccessTokenVerifier($tokens);
+        $factor = new class implements AppFactorConfirmation {
+            public function begin(TokenSubject $subject, \DateTimeImmutable $now): ?SecondFactorChallenge { throw new \LogicException('No login.'); }
+            public function complete(string $context, string $challenge, string $code, \DateTimeImmutable $now): ?SecondFactorVerified { throw new \LogicException('No login.'); }
+            public function confirmAppFactor(TokenSubject $subject, ?string $code, \DateTimeImmutable $now): bool { return $code === '123456'; }
+        };
+        $confirmation = new AppCredentialConfirmation($access, $tokens, $owners, new PasswordResetLimiter($this->db, str_repeat('k', 32)), [$factor]);
+        $makeProfile = fn () => new FacebookProfile(new AuthenticatedTokenResolver($access, $owners), $confirmation, $tokens,
+            $this->settings, $this->attempts, $this->flow(), $this->identities, new FacebookSecurityContributor($this->db, $this->attempts));
+        $issuer = new TokenIssuer($tokens, new TokenFactory());
+        $session = $issuer->issue(new TokenSubject('app', 1), $this->now)->access->raw;
+        $other = $issuer->issue(new TokenSubject('app', 2), $this->now)->access->raw;
+        $profile = $makeProfile();
+        self::assertSame(['enabled' => true, 'linked' => false], $profile->status($session, $this->now));
+        $start = function (FacebookProfile $profile, \DateTimeImmutable $at) use ($session): string {
+            $url = $profile->start($session, self::PROOF, '127.0.0.1', $at);
+            self::assertNotNull($url);
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
+            return $params['state'];
+        };
+        $ip = '127.0.0.1';
+        $password = 'local-fixture-password';
+        $state = $start($profile, $this->now);
+        self::assertFalse($profile->complete($other, 'code', $state, self::PROOF, $password, '123456', $ip, $this->now));
+        self::assertFalse($profile->complete($session, 'code', $state, self::PROOF, 'wrong-password', '123456', $ip, $this->now));
+        self::assertFalse($this->identities->hasIdentity(1));
+        self::assertFalse($profile->complete($session, 'code', $state, self::PROOF, $password, '123456', $ip, $this->now));
+
+        $profile = $makeProfile();
+        $later = $this->now->modify('+61 seconds');
+        $state = $start($profile, $later);
+        self::assertFalse($profile->complete($session, 'code', $state, self::PROOF, $password, null, $ip, $later));
+        self::assertFalse($this->identities->hasIdentity(1));
+
+        $profile = $makeProfile();
+        $later = $this->now->modify('+122 seconds');
+        $state = $start($profile, $later);
+        self::assertTrue($profile->complete($session, 'code', $state, self::PROOF, $password, '123456', $ip, $later));
+        self::assertSame(['enabled' => true, 'linked' => true], $profile->status($session, $later));
+        self::assertNull($profile->start($session, self::PROOF, $ip, $later));
+        self::assertFalse($profile->complete($session, 'code', $state, self::PROOF, $password, '123456', $ip, $later));
+
+        $this->manager->set('facebook-login.enabled', '0');
+        $this->manager->flush();
+        $later = $this->now->modify('+183 seconds');
+        self::assertSame(['enabled' => false, 'linked' => true], $profile->status($session, $later));
+        self::assertFalse($profile->unlink($session, $password, null, $ip, $later));
+        self::assertTrue($profile->unlink($session, $password, '123456', $ip, $later->modify('+1 second')));
+        self::assertFalse($this->identities->hasIdentity(1));
+        self::assertNull($access->verify($session, 'app', $later));
+        self::assertNotNull($access->verify($other, 'app', $later));
     }
 
     public function testNativeOwnerGuardAndErasureCascade(): void

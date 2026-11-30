@@ -12,6 +12,7 @@ use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAuthorizationFlow;
 use SymSvel\Module\FacebookLogin\Identity\FacebookIdentityStore;
+use SymSvel\Module\FacebookLogin\Identity\FacebookProfile;
 use SymSvel\Module\FacebookLogin\Identity\FacebookExternalProvider;
 use SymSvel\Module\FacebookLogin\Identity\FacebookSecurityContributor;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettingProvider;
@@ -34,6 +35,8 @@ final class FacebookLoginBundle extends AbstractBundle
         }
         $builder->getDefinition(FacebookExternalProvider::class)->addTag('symsvel.auth.external_app_identity_provider');
         $builder->getDefinition(FacebookSecurityContributor::class)->addTag('symsvel.auth.app_principal_security_contributor');
+
+        $builder->register(FacebookProfile::class)->setAutowired(true)->setPublic(false);
 
         // Do not autowire the shared Symfony HTTP client: it may expose OAuth credentials.
         $builder->register(FacebookOAuthClient::class)
