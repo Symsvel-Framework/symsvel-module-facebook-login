@@ -91,6 +91,11 @@ jobs:
           repository: Symsvel-Framework/symsvel-app
           ref: d7969ca135a8252a3a7ae68cabb311a2801db539
           path: assembled-app
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: 1e680f63152db63ebe29b1de01b76b4f2eeb9e45
+          path: qualification-users
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -104,6 +109,14 @@ jobs:
           cp app/src/routes/facebook-login/callback/+page.svelte assembled-app/src/lib/modules/facebook-login/routes/facebook-login/callback/+page.svelte
           printf '<script lang="ts">\n  import ModulePage from "#lib/modules/facebook-login/routes/facebook-login/callback/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/facebook-login/callback/+page.svelte
           cp app/tests/facebook-login.test.ts assembled-app/src/lib/modules/facebook-login/flow.test.ts
+          cp app/tests/facebook-login-profile.test.ts assembled-app/src/lib/modules/facebook-login/profile.test.ts
+          mkdir -p assembled-app/e2e
+          cp app/tests/facebook-login.e2e.ts assembled-app/e2e/facebook-login.e2e.ts
+          mkdir -p assembled-app/src/lib/modules/users/routes/profile assembled-app/src/routes/profile assembled-app/src/lib/translations/users
+          cp qualification-users/app/src/lib/modules/users/*.ts assembled-app/src/lib/modules/users/
+          cp qualification-users/app/src/lib/translations/*.ts assembled-app/src/lib/translations/users/
+          cp qualification-users/app/src/routes/profile/+page.svelte assembled-app/src/lib/modules/users/routes/profile/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/users/routes/profile/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/profile/+page.svelte
           # Fixture only: the native host must ultimately register both providers' callbacks.
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
@@ -124,3 +137,9 @@ jobs:
           npm run lint
           npm run build
           npm run test:unit -- --run --project server
+
+      - name: Facebook Login browser qualification
+        working-directory: assembled-app
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/facebook-login.e2e.ts --workers=1

@@ -24,3 +24,7 @@ Milestone 3B: native provider integration is internal; keep disabled until full 
 Lot 3C.2 : les routes sont définies dans la branche de qualification uniquement. Ne pas publier la recette, ni activer le fournisseur, tant que les tests assemblés et réels et l'internationalisation ne sont pas validés.
 
 Milestone 3C.2: draft HTTP endpoints exist; do not publish or enable before full qualification and translation.
+
+Lot 3D.2 : panneau Sécurité App et parcours navigateur en qualification. Les CT Meta, le raccordement hôte, les callbacks de suppression et les libellés Settings bilingues restent requis avant activation.
+
+Milestone 3D.2: the App security panel and browser flows are under qualification. Keep disabled until real tests, host integration, deletion callbacks and bilingual Settings are qualified.
