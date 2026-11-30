@@ -5,11 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Module\FacebookLogin\Tests\Integration;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261130090000;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
@@ -20,6 +16,7 @@ use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
 final class FacebookAttemptStoreTest extends TestCase
 {
     private Connection $db;
+    private FacebookTestDatabase $database;
     private FacebookAttemptStore $store;
     private \DateTimeImmutable $now;
     private string $proof;
@@ -27,17 +24,20 @@ final class FacebookAttemptStoreTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        require_once dirname(__DIR__, 3).'/Migration/Version20261130090000.php';
-        $schema = new Schema();
-        (new Version20261130090000($this->db, new NullLogger()))->up($schema);
-        foreach ($schema->toSql($this->db->getDatabasePlatform()) as $sql) {
-            $this->db->executeStatement($sql);
-        }
+        $this->database = new FacebookTestDatabase();
+        $this->db = $this->database->connect();
+        $this->database->migrate($this->db);
         $this->store = new FacebookAttemptStore($this->db, str_repeat('s', 32));
         $this->now = new \DateTimeImmutable('@2000');
         $this->proof = str_repeat('p', 43);
         $this->fingerprint = str_repeat('a', 64);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->db)) {
+            $this->database->clean($this->db);
+        }
     }
 
     public function testBindingQuotaAndSingleUse(): void
