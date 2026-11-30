@@ -4,13 +4,29 @@ declare(strict_types=1);
 
 namespace SymSvel\Module\FacebookLogin\OAuth;
 
+use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /** Internal protocol primitive, never an HTTP endpoint. Use a dedicated unprofiled client. */
 final readonly class FacebookOAuthClient
 {
+    private const MAX_RESPONSE_BYTES = 65536;
+
+    /** Explicit injection for isolated tests; production uses create(). */
     public function __construct(private HttpClientInterface $http) {}
+
+    /** Bypass the framework's shared, logged, retryable or traceable client. */
+    public static function create(): self
+    {
+        return new self(HttpClient::create([
+            'no_proxy' => '*',
+            'verify_peer' => true,
+            'verify_host' => true,
+            'max_redirects' => 0,
+        ]));
+    }
 
     /** Caller MUST atomically consume a valid, browser-bound authorization before calling. */
     public function exchange(#[\SensitiveParameter] string $code, FacebookConfiguration $configuration, \DateTimeImmutable $now): ?FacebookIdentity
@@ -71,6 +87,11 @@ final readonly class FacebookOAuthClient
             'timeout' => 5,
             'max_duration' => 10,
             'extra' => ['trace_content' => false],
+            'on_progress' => static function (int $downloaded, int $total): void {
+                if ($downloaded > self::MAX_RESPONSE_BYTES || $total > self::MAX_RESPONSE_BYTES) {
+                    throw new TransportException('Facebook response exceeds size limit.');
+                }
+            },
         ];
         if ($bearer !== null) {
             $options['auth_bearer'] = $bearer;
@@ -80,7 +101,15 @@ final readonly class FacebookOAuthClient
             $response->cancel();
             return [];
         }
-        $body = $response->toArray(false);
-        return array_key_exists('error', $body) ? [] : $body;
+        try {
+            $raw = $response->getContent(false);
+            if (strlen($raw) > self::MAX_RESPONSE_BYTES) {
+                return [];
+            }
+            $body = json_decode($raw, true, 32, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+            return is_array($body) && !array_key_exists('error', $body) ? $body : [];
+        } finally {
+            $response->cancel();
+        }
     }
 }

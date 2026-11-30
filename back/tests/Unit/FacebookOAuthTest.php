@@ -109,6 +109,37 @@ final class FacebookOAuthTest extends TestCase
         }
     }
 
+    public function testStandaloneFactoryDoesNotUseTraceableClient(): void
+    {
+        $client = FacebookOAuthClient::create();
+        $transport = (new \ReflectionProperty(FacebookOAuthClient::class, 'http'))->getValue($client);
+        self::assertInstanceOf(\Symfony\Contracts\HttpClient\HttpClientInterface::class, $transport);
+        self::assertNotInstanceOf(\Symfony\Component\HttpClient\TraceableHttpClient::class, $transport);
+    }
+
+    public function testMalformedOrOversizedResponsesNeverProceedToInspection(): void
+    {
+        foreach (['null', 'true', '"token"', '{"access_token":"'.str_repeat('a', 66000).'"}',
+            '{"error":{"message":"sensitive"},"access_token":"example-token","token_type":"bearer"}'] as $body) {
+            $calls = 0;
+            $http = new MockHttpClient(static function () use (&$calls, $body): MockResponse {
+                ++$calls;
+                return new MockResponse($body);
+            });
+            self::assertNull((new FacebookOAuthClient($http))->exchange('example-code', $this->configuration(), new \DateTimeImmutable('@1000')));
+            self::assertSame(1, $calls);
+        }
+    }
+
+    public function testResponseProgressGuardRejectsOversizedDownload(): void
+    {
+        $http = new MockHttpClient(static function (string $method, string $url, array $options): MockResponse {
+            ($options['on_progress'])(65537, 0);
+            return new MockResponse('{}');
+        });
+        self::assertNull((new FacebookOAuthClient($http))->exchange('example-code', $this->configuration(), new \DateTimeImmutable('@1000')));
+    }
+
     public function testRequestsUseFixedHostsNoRedirectAndAppSecretProof(): void
     {
         $requests = [];
