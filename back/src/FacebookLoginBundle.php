@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace SymSvel\Module\FacebookLogin;
 
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
+use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
+use SymSvel\Module\FacebookLogin\Authorization\FacebookAuthorizationFlow;
+use SymSvel\Module\FacebookLogin\Identity\FacebookIdentityStore;
+use SymSvel\Module\FacebookLogin\Identity\FacebookExternalProvider;
+use SymSvel\Module\FacebookLogin\Identity\FacebookSecurityContributor;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettingProvider;
 use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettings;
 
@@ -17,6 +23,17 @@ final class FacebookLoginBundle extends AbstractBundle
     {
         $builder->register(FacebookLoginSettingProvider::class)->addTag('symsvel.settings.definition_provider');
         $builder->register(FacebookLoginSettings::class)->setAutowired(true)->setPublic(false);
+
+        $builder->register(FacebookAttemptStore::class)->setAutowired(true)
+            ->setArgument('$db', new Reference('doctrine.dbal.default_connection'))
+            ->setArgument('$secret', '%kernel.secret%');
+        $builder->register(FacebookAuthorizationFlow::class)->setAutowired(true);
+        foreach ([FacebookIdentityStore::class, FacebookExternalProvider::class, FacebookSecurityContributor::class] as $service) {
+            $builder->register($service)->setAutowired(true)
+                ->setArgument('$db', new Reference('doctrine.dbal.default_connection'));
+        }
+        $builder->getDefinition(FacebookExternalProvider::class)->addTag('symsvel.auth.external_app_identity_provider');
+        $builder->getDefinition(FacebookSecurityContributor::class)->addTag('symsvel.auth.app_principal_security_contributor');
 
         // Do not autowire the shared Symfony HTTP client: it may expose OAuth credentials.
         $builder->register(FacebookOAuthClient::class)

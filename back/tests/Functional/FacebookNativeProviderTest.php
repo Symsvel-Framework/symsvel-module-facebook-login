@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SymSvel\Module\FacebookLogin\Tests\Functional;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\ORMSetup;
+use Doctrine\ORM\Tools\SchemaTool;
+use Doctrine\Persistence\ManagerRegistry;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use SymSvel\Module\Auth\Token\TokenSubject;
+use SymSvel\Module\Users\Auth\UserIdentityProvider;
+use SymSvel\Module\Users\Entity\User;
+use SymSvel\Module\FacebookLogin\Authorization\FacebookAttemptStore;
+use SymSvel\Module\FacebookLogin\Authorization\FacebookAuthorizationFlow;
+use SymSvel\Module\FacebookLogin\Identity\FacebookExternalProvider;
+use SymSvel\Module\FacebookLogin\Identity\FacebookIdentityStore;
+use SymSvel\Module\FacebookLogin\Identity\FacebookSecurityContributor;
+use SymSvel\Module\FacebookLogin\OAuth\FacebookIdentity;
+use SymSvel\Module\FacebookLogin\OAuth\FacebookOAuthClient;
+use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettingProvider;
+use SymSvel\Module\FacebookLogin\Settings\FacebookLoginSettings;
+use SymSvel\Module\Settings\Entity\Setting;
+use SymSvel\Module\Settings\Repository\SettingRepository;
+use SymSvel\Module\Settings\Service\SettingKeyQualifier;
+use SymSvel\Module\Settings\Service\SettingManager;
+use SymSvel\Module\Settings\Service\SettingRegistry;
+use SymSvel\Module\Settings\Service\SettingSecretCipher;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+final class FacebookNativeProviderTest extends TestCase
+{
+    private Connection $db;
+    private FacebookAttemptStore $attempts;
+    private FacebookIdentityStore $identities;
+    private FacebookLoginSettings $settings;
+    private SettingManager $manager;
+    private UserIdentityProvider $status;
+    private \DateTimeImmutable $now;
+    private const PROOF = 'ppppppppppppppppppppppppppppppppppppppppppp';
+
+    protected function setUp(): void
+    {
+        $this->db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $this->db->executeStatement('PRAGMA foreign_keys = ON');
+        $schema = new Schema();
+        $root = dirname(__DIR__, 3);
+        foreach ([
+            $root.'/vendor/symsvel-framework/module-users/Migration/' => ['20200101000230', '20261115000002', '20261117000002', '20261127134501', '20261128101501'],
+            $root.'/Migration/' => ['20261130090000', '20261130090001', '20261130090002', '20261130090003'],
+        ] as $directory => $versions) {
+            foreach ($versions as $version) {
+                require_once $directory.'Version'.$version.'.php';
+                $class = 'DoctrineMigrations\\Version'.$version;
+                (new $class($this->db, new NullLogger()))->up($schema);
+            }
+        }
+        foreach ($schema->toSql($this->db->getDatabasePlatform()) as $sql) {
+            $this->db->executeStatement($sql);
+        }
+        $orm = ORMSetup::createAttributeMetadataConfiguration([
+            dirname((new \ReflectionClass(User::class))->getFileName()),
+            dirname((new \ReflectionClass(Setting::class))->getFileName()),
+        ], true);
+        $orm->enableNativeLazyObjects(true);
+        $em = new EntityManager($this->db, $orm);
+        (new SchemaTool($em))->createSchema([$em->getClassMetadata(Setting::class)]);
+        $registry = $this->createMock(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($em);
+        $definitions = new SettingRegistry([]);
+        $definitions->registerOwned(new FacebookLoginSettingProvider(), 'facebook-login', new SettingKeyQualifier());
+        $this->manager = new SettingManager($definitions, new SettingRepository($registry), $em, new SettingSecretCipher('facebook-settings-fixture-secret'));
+        foreach (['enabled' => '1', 'app_id' => '123', 'app_secret' => str_repeat('a', 32)] as $key => $value) {
+            $this->manager->set('facebook-login.'.$key, $value);
+        }
+        $this->manager->flush();
+        $this->settings = new FacebookLoginSettings($this->manager, 'https://app.example.test');
+        $this->status = new UserIdentityProvider($em);
+        $this->attempts = new FacebookAttemptStore($this->db, str_repeat('s', 32));
+        $this->identities = new FacebookIdentityStore($this->db);
+        $this->now = new \DateTimeImmutable('@2000');
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->db)) {
+            $this->db->close();
+        }
+    }
+
+    private function user(int $id): void
+    {
+        $this->db->insert('symsvel_users', [
+            'id' => $id, 'email' => 'local'.$id.'@example.org', 'password_hash' => 'fixture',
+            'enabled' => true, 'created_at' => '2026-11-30 00:00:00', 'email_verified_at' => '2026-11-30 00:00:00',
+        ]);
+    }
+
+    private function link(int $id, string $subject = '456'): void
+    {
+        $identity = FacebookIdentity::fromInspectedProfile('123', $subject, ['id' => $subject], false);
+        self::assertNotNull($identity);
+        $this->db->transactional(fn () => $this->identities->attach($identity, $id, $this->now));
+    }
+
+    private function provider(string $subject = '456'): FacebookExternalProvider
+    {
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"fixture","token_type":"bearer"}'),
+            new MockResponse(json_encode(['data' => ['app_id' => '123', 'type' => 'USER', 'is_valid' => true,
+                'user_id' => $subject, 'expires_at' => 3000, 'data_access_expires_at' => 4000,
+                'scopes' => ['public_profile', 'email']]], JSON_THROW_ON_ERROR)),
+            new MockResponse(json_encode(['id' => $subject, 'email' => 'local1@example.org'], JSON_THROW_ON_ERROR)),
+        ]);
+        return new FacebookExternalProvider($this->db, $this->status, $this->settings,
+            new FacebookAuthorizationFlow($this->attempts, new FacebookOAuthClient($http)), $this->attempts, $this->identities);
+    }
+
+    private function state(int $offset = 0): string
+    {
+        $snapshot = $this->settings->current();
+        self::assertNotNull($snapshot);
+        $attempt = $this->attempts->start(self::PROOF, $snapshot->fingerprint(), '127.0.0.1', $this->now->modify('+'.$offset.' seconds'));
+        self::assertNotNull($attempt);
+        return $attempt->state;
+    }
+
+    public function testExistingIdentityOnlyAndNativeGrantRevalidation(): void
+    {
+        $this->user(1);
+        $provider = $this->provider();
+        self::assertNull($provider->redeem('code', $this->state(), self::PROOF, $this->now));
+        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_users'));
+        $this->link(1);
+        $provider = $this->provider();
+        $state = $this->state(10);
+        $now = $this->now->modify('+10 seconds');
+        $grant = $provider->redeem('code', $state, self::PROOF, $now);
+        self::assertNotNull($grant);
+        self::assertSame('facebook', $grant->provider);
+        self::assertEquals(new TokenSubject('app', 1), $grant->subject);
+        self::assertNull($provider->redeem('code', $state, self::PROOF, $now));
+        self::assertFalse($provider->allows($grant->subject, $grant->reference, $now));
+        $this->db->transactional(function () use ($provider, $grant, $now): void {
+            self::assertTrue($this->status->lockActive($grant->subject));
+            self::assertTrue($provider->allows($grant->subject, $grant->reference, $now));
+            self::assertFalse($provider->allows(new TokenSubject('bo', 1), $grant->reference, $now));
+            self::assertFalse($provider->allows($grant->subject, $grant->reference, $now->modify('+300 seconds')));
+        });
+        $this->manager->set('facebook-login.enabled', '0');
+        $this->manager->flush();
+        $this->manager->set('facebook-login.enabled', '1');
+        $this->manager->flush();
+        self::assertFalse($this->db->transactional(fn () => $provider->allows($grant->subject, $grant->reference, $now)));
+    }
+
+    public function testNativeOwnerGuardAndErasureCascade(): void
+    {
+        $this->user(1);
+        $this->user(2);
+        $this->link(1);
+        $this->link(2, '789');
+        foreach ([
+            ['enabled' => false],
+            ['enabled' => true, 'email_verified_at' => null],
+            ['email_verified_at' => '2026-11-30 00:00:00', 'anonymized_at' => '2026-11-30 00:00:00'],
+        ] as $index => $values) {
+            $this->db->update('symsvel_users', $values, ['id' => 1]);
+            $offset = $index * 10;
+            self::assertNull($this->provider()->redeem('code', $this->state($offset), self::PROOF, $this->now->modify('+'.$offset.' seconds')));
+        }
+        $snapshot = $this->settings->current();
+        self::assertNotNull($snapshot);
+        self::assertNotNull($this->attempts->start(self::PROOF, $snapshot->fingerprint(), '::1', $this->now, 'link', 1));
+        self::assertNotNull($this->attempts->start(self::PROOF, $snapshot->fingerprint(), '127.0.0.2', $this->now, 'link', 2));
+        $contributor = new FacebookSecurityContributor($this->db, $this->attempts);
+        $this->db->transactional(fn () => $contributor->eraseAppPrincipal(1));
+        self::assertFalse($this->identities->hasIdentity(1));
+        self::assertTrue($this->identities->hasIdentity(2));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts WHERE user_id = 1'));
+        $this->db->delete('symsvel_users', ['id' => 2]);
+        self::assertFalse($this->identities->hasIdentity(2));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM symsvel_facebook_login_attempts WHERE user_id = 2'));
+    }
+}

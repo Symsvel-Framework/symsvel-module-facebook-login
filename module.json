@@ -2,7 +2,9 @@
     "schema": 1,
     "name": "FacebookLogin",
     "dependencies": {
-        "settings": "*"
+        "settings": "*",
+        "auth": "*",
+        "users": "*"
     },
     "tables": [
         "symsvel_facebook_login_attempts",

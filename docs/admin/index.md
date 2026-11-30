@@ -16,3 +16,7 @@ Milestone 2D: signed callback validation is internal only. Do not register callb
 ## Lot 3A / Paramètres natifs
 Le groupe Facebook Login dans Settings déclare l'activation (désactivée par défaut), l'identifiant de l'application Meta et son secret chiffré. Aucun paramètre bloquant ; garder le fournisseur désactivé jusqu'à la qualification complète. La future URI de retour est l'origine HTTPS App configurée par Setup suivie de /facebook-login/callback. Un changement de réglage invalide les autorisations en cours après raccordement. L'inscription native avec confirmation email reste nécessaire avant association.
 Native Settings declare enablement (off by default), Meta App ID and encrypted App Secret. Keep disabled until the module is fully qualified; no public login route exists yet. Registration and email confirmation remain native.
+
+Lot 3B : le fournisseur interne utilise les comptes App existants et confirmés ; aucun bouton ni parcours de départ public n'est encore disponible. Maintenir désactivé jusqu'aux CT.
+
+Milestone 3B: native provider integration is internal; keep disabled until full qualification.
