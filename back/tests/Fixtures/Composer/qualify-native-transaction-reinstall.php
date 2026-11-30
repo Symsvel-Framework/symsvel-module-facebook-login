@@ -111,6 +111,8 @@ try {
     verify($db->fetchAllAssociative("SELECT * FROM symsvel_settings WHERE setting_key LIKE 'google-login.%' ORDER BY setting_key") === $retainedSettings, 'Google Settings changed.');
     verify($db->fetchOne('SELECT value FROM symsvel_settings WHERE setting_key = ?', ['facebook-login.enabled']) === '0', 'Reinstalled provider must be disabled.');
     verify((int) $db->fetchOne("SELECT COUNT(*) FROM symsvel_translations WHERE scope = 'app' AND translation_key LIKE 'facebook-login.%' AND language IN ('en','fr')") === 52, 'Native bilingual translation rows missing or duplicated.');
+    verify((int) $db->fetchOne("SELECT COUNT(*) FROM symsvel_translations WHERE scope = 'bo' AND translation_key LIKE 'facebook-login.%' AND language IN ('en','fr')") === 8, 'Native bilingual Facebook BO metadata rows missing or duplicated.');
+    verify((int) $db->fetchOne("SELECT COUNT(*) FROM symsvel_translations WHERE scope = 'bo' AND translation_key LIKE 'google-login.%' AND language IN ('en','fr')") === 10, 'Retained Google BO metadata rows missing or duplicated.');
 } finally {
     $db->close();
 }

@@ -55,3 +55,9 @@ FR : lors d'une rotation du secret Meta, une signature antérieure est refusée 
 FR : dissocier les comptes via le profil natif, désactiver Facebook Login, arrêter les écritures et les callbacks Meta, laisser expirer les reçus encore valides. `facebook-login.removal.linked_accounts` = associations restantes ; `facebook-login.removal.enabled` = fournisseur encore actif ; `facebook-login.removal.active_receipts` = reçus non expirés. Ne pas supprimer manuellement les tables ni contourner la garde. Retrait via CLI native après validation/publication. EN: unlink all accounts using native profile, disable Facebook Login, quiesce writes and Meta callbacks, wait for outstanding receipts to expire. Diagnostic codes above indicate remaining links, enabled provider or unexpired receipts respectively. Do not bypass the guard or manually drop tables. Native CLI removal only after publication and validation.
 
 FR : maintenir les horloges Back synchronisées (NTP) sur tous les workers ; une autorisation expirée pendant une attente doit être relancée. EN: keep all Back worker clocks synchronized; restart an authorization that expires while waiting.
+
+## Paramètres bilingues / Bilingual settings
+
+FR : l'accordéon Facebook et ses trois paramètres suivent la langue du BO via les dictionnaires natifs FR/EN, repli EN. Les valeurs et secrets restent propriétaires de Settings. Aucun bouton de connexion Facebook dans le BO. Les codes techniques de retrait ci-dessus sont conservés selon l'ADR 0012 du socle.
+
+EN: the Facebook accordion and three setting labels use native BO FR/EN dictionaries with English fallback. Settings owns values and secrets. No Facebook sign-in button in BO. The above technical removal codes remain stable under foundation ADR 0012.

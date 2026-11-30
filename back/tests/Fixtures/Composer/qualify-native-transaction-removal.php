@@ -106,6 +106,7 @@ foreach ($retainedFiles as $path => $hash) {
 }
 $translations = json_decode((string) file_get_contents($root.'/.symsvel/translation-sources.json'), true, 32, JSON_THROW_ON_ERROR);
 ensure(!in_array('facebook-login', array_column($translations['entries'], 'module'), true), 'Facebook translation source remains.');
+ensure(count(array_filter($translations['entries'], static fn (array $entry): bool => $entry['scope'] === 'bo' && $entry['module'] === 'google-login')) === 10, 'Retained Google BO metadata source changed.');
 ensure(!is_file($workspace.'/.symsvel/migration-recovery.json'), 'Unexpected recovery journal.');
 
 $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $root.'/var/qualification.sqlite']);

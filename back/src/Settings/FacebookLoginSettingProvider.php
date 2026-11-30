@@ -11,8 +11,8 @@ final class FacebookLoginSettingProvider implements SettingDefinitionProviderInt
 {
     public function definitions(): iterable
     {
-        yield new SettingDefinition(key: 'enabled', label: 'Activer la connexion Facebook', group: 'facebook-login', type: 'boolean', required: true, defaultValue: '0');
-        yield new SettingDefinition(key: 'app_id', label: 'Identifiant application Meta', group: 'facebook-login');
-        yield new SettingDefinition(key: 'app_secret', label: 'Secret application Meta', group: 'facebook-login', secret: true);
+        yield new SettingDefinition(key: 'enabled', label: 'Enable Facebook sign-in', group: 'facebook-login', type: 'boolean', required: true, defaultValue: '0');
+        yield new SettingDefinition(key: 'app_id', label: 'Meta app ID', group: 'facebook-login');
+        yield new SettingDefinition(key: 'app_secret', label: 'Meta app secret', group: 'facebook-login', secret: true);
     }
 }

@@ -85,3 +85,9 @@ FR : CI 46430512352 verte (6/6), commit 6bdb618. Le job natif a terminé le cycl
 EN: all six jobs passed on 6bdb618, including the disposable native distribution, refusal/rollback, removal/reinstall and retained Google build. Tooling dev registry updated separately at 6bac0cd (48 reserved versions, seven Facebook; QA pending). No change to the qualified Tooling pin. Live CT and shared integration gates remain mandatory.
 
 4C.3 : commit documentaire 1dbf5e8 vert (46432084469). 4C.2b : horloge Symfony native et tests MockClock de délais extrêmes ; QA en attente. CT : vérifier les horloges synchronisées et les courses réelles. EN: fresh-clock revalidation and deterministic delayed-operation tests added; QA pending. Real HTTP contention remains to be qualified.
+
+## Requalification sur dev / Integrated dev requalification
+
+FR : les références feature précédentes restent un historique de qualification. Le job résout les dépendances intégrées `dev-dev`, contrôle les révisions et assemble Google dev `9bde3b3e5b06711d061d6a8c914765c063ad8c25` (QA 46472582463 verte) avec Facebook. App fournit nativement les deux callbacks ; aucun patch spécifique au callback Facebook. Les 26 clés App et quatre clés BO FR/EN Facebook, ainsi que les cinq clés BO Google, sont qualifiées. Les diagnostics techniques sont conformes à l'ADR 0012 du socle. Aucun CT réel ni distribution publiée n'est acquis par cette étape.
+
+EN: prior feature pins are historical evidence. Qualify integrated dev dependencies, Google dev and the native App callback classifier; verify both providers' BO dictionaries and the complete lifecycle. Live CT and actual catalog distribution remain open.

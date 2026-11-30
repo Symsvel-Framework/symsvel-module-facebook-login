@@ -21,8 +21,6 @@ jobs:
           php-version: '8.4'
           extensions: pdo_sqlite, pcntl, sodium
       - run: composer validate --no-check-lock --strict
-      # Temporary CI aliases until the common Auth and Settings contracts land in dev.
-      - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev' 'symsvel-framework/module-auth:dev-feat/external-app-login as dev-dev' 'symsvel-framework/module-users:dev-feat/app-credential-confirmation as dev-dev'
       - name: Install Composer dependencies
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -33,7 +31,7 @@ jobs:
           composer install --no-interaction --prefer-dist
       - name: Verify qualified TwoFactor revision
         run: |
-          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "21a53b0fbf192651b8d3ba22b5439861626ef998") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "632d40d52ff4887f590a64bb238a3161c8d9aa84") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
       - run: find back/src back/tests Migration -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
 
@@ -84,8 +82,6 @@ jobs:
         with:
           php-version: '8.4'
           extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl, sodium
-      # Temporary CI aliases until the common Auth and Settings contracts land in dev.
-      - run: composer require --no-update 'symsvel-framework/module-settings:dev-feat/persisted-setting-revisions as dev-dev' 'symsvel-framework/module-auth:dev-feat/external-app-login as dev-dev' 'symsvel-framework/module-users:dev-feat/app-credential-confirmation as dev-dev'
       - name: Install Composer dependencies
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -96,7 +92,7 @@ jobs:
           composer install --no-interaction --prefer-dist
       - name: Verify qualified TwoFactor revision
         run: |
-          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "21a53b0fbf192651b8d3ba22b5439861626ef998") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["source"]["reference"] ?? null) === "632d40d52ff4887f590a64bb238a3161c8d9aa84") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
       - name: Qualify the migration, state lifecycle and concurrent contenders
         env:
           SYMSVEL_FACEBOOK_TEST_DATABASE_URL: ${{ matrix.url }}
@@ -114,19 +110,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-back
-          ref: 185c4373f102fa707443b160aced84d9b2103251
+          ref: 2ab24b475f3570e9db00696cd7b6b6bae85565c5
           path: qualification-back
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-google-login
-          ref: 326010de661b2f05eede83573620b15b6fd4ac7a
+          ref: 9bde3b3e5b06711d061d6a8c914765c063ad8c25
           path: qualification-google
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-app
-          ref: d7969ca135a8252a3a7ae68cabb311a2801db539
+          ref: 00d75b34e254297b878d7bd31e458ba8d3e3c2cb
           path: qualification-app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: bd45eacd5852d91db55d84ed986230ccee8e59d1
+          path: qualification-bo
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -149,13 +151,14 @@ jobs:
           trap 'rm -rf "$workspace"' EXIT
           target="$workspace/backend"
           google_source="$workspace/google-login"
-          mkdir -p "$target" "$workspace/app"
+          mkdir -p "$target" "$workspace/app" "$workspace/bo"
           git -C qualification-app archive HEAD | tar -x -C "$workspace/app"
+          git -C qualification-bo archive HEAD | tar -x -C "$workspace/bo"
           head="$(git rev-parse HEAD)"
           # The Settings ownership pass checks real paths. Nested module roots are ambiguous.
           # Preserve Git metadata for Composer's exact path-repository reference.
           git clone --local --no-hardlinks "$PWD/qualification-google" "$google_source"
-          test "$(git -C "$google_source" rev-parse HEAD)" = "326010de661b2f05eede83573620b15b6fd4ac7a"
+          test "$(git -C "$google_source" rev-parse HEAD)" = "9bde3b3e5b06711d061d6a8c914765c063ad8c25"
           git -C qualification-back archive HEAD | tar -x -C "$target"
           rm "$target/composer.lock"
           php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
@@ -198,6 +201,7 @@ jobs:
           php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
           export PUBLIC_API_URL=http://localhost:4173
           (cd "$workspace/app" && npm ci --no-audit --no-fund && npm run check && npm run build)
+          (cd "$workspace/bo" && npm ci --no-audit --no-fund && npm run check && npm run build)
           command -v sqlite3 || (sudo apt-get update -qq && sudo apt-get install -y sqlite3)
           printf 'DATABASE_URL="%s"\n' "$DATABASE_URL" > "$target/.env.local"
           php back/tests/Fixtures/Composer/qualify-native-transaction-refusal.php "$target"
@@ -219,12 +223,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-app
-          ref: d7969ca135a8252a3a7ae68cabb311a2801db539
+          ref: 00d75b34e254297b878d7bd31e458ba8d3e3c2cb
           path: assembled-app
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-users
-          ref: 1e680f63152db63ebe29b1de01b76b4f2eeb9e45
+          ref: 8db13c589310232558252bd7877ba01540f405a3
           path: qualification-users
       - uses: actions/checkout@v4
         with:
@@ -234,12 +238,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-tracking
-          ref: 341ab184562177697205f68d00f1cefeca92113a
+          ref: 9798ef0e70b653a03b2eba4e2f3d5a5ac7a2acb7
           path: qualification-tracking
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-google-login
-          ref: 326010de661b2f05eede83573620b15b6fd4ac7a
+          ref: 9bde3b3e5b06711d061d6a8c914765c063ad8c25
           path: browser-google
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -263,17 +267,6 @@ jobs:
           cp qualification-users/app/src/lib/translations/*.ts assembled-app/src/lib/translations/users/
           cp qualification-users/app/src/routes/profile/+page.svelte assembled-app/src/lib/modules/users/routes/profile/+page.svelte
           printf '<script lang="ts">\n  import ModulePage from "#lib/modules/users/routes/profile/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/profile/+page.svelte
-          # Fixture only: the native host must ultimately register both providers' callbacks.
-          node --input-type=module <<'NODE'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          const path = 'assembled-app/src/lib/app/public-routes.ts';
-          const source = readFileSync(path, 'utf8');
-          const publicMarker = "'/google-login/callback'].includes(";
-          const callbackMarker = "=== '/google-login/callback';";
-          if (!source.includes(publicMarker) || !source.includes(callbackMarker)) throw new Error('Unexpected pinned App contract');
-          writeFileSync(path, source.replace(publicMarker, "'/google-login/callback', '/facebook-login/callback'].includes(")
-            .replace(callbackMarker, "=== '/google-login/callback' || path.replace(/\\/$/, '') === '/facebook-login/callback';"));
-          NODE
       - name: Check assembled App
         working-directory: assembled-app
         run: |
