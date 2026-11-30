@@ -75,6 +75,8 @@ try {
     $registry = new SettingRegistry([]);
     $registry->registerOwned(new GoogleLoginSettingProvider(), 'google-login', new SettingKeyQualifier());
     $registry->registerOwned(new FacebookLoginSettingProvider(), 'facebook-login', new SettingKeyQualifier());
+    $requirements = new \SymSvel\Module\Gdpr\Retention\AnonymizationRequirementRegistry([]);
+    $registry->registerOwned(new \SymSvel\Module\Gdpr\Settings\GdprSettingDefinitionProvider($requirements), 'gdpr', new SettingKeyQualifier());
     $manager = new SettingManager($registry, new SettingRepository($doctrine), $em, new SettingSecretCipher('qualification-only-not-a-production-secret'));
     foreach ([
         'facebook-login.enabled' => '1', 'facebook-login.app_id' => '123', 'facebook-login.app_secret' => str_repeat('a', 32),
@@ -104,7 +106,7 @@ try {
         'email' => $email, 'email_verified' => true,
     ];
     $ids = [];
-    foreach (['456', '789'] as $subject) {
+    foreach (['456', '789', '987'] as $subject) {
         $email = 'fixture'.$subject.'@gmail.com';
         $id = $users->create($email, 'fixture-only-password', $activity);
         $owner = new TokenSubject('app', $id);
@@ -120,7 +122,7 @@ try {
         });
         $ids[] = $id;
     }
-    [$first, $other] = $ids;
+    [$first, $other, $deleteTarget] = $ids;
     $owner = new TokenSubject('app', $first);
     $proof = str_repeat('p', 43);
     $fattempt = $fa->start($proof, $fc->fingerprint(), '127.0.0.1', $now);
@@ -172,6 +174,7 @@ try {
         check(!$providers->allows($fg, $now) && $providers->allows($gg, $now), 'Facebook erasure must not invalidate the Google grant');
     });
     // Native Users owner erasure invokes both registered security contributors.
+    // Qualify the complete GDPR coordinator rather than granting authorization directly.
     // Reattach a fresh fixture link to qualify complete owner anonymization.
     $newIdentity = FacebookIdentity::fromInspectedProfile('123', '456', ['id' => '456'], false);
     $db->transactional(function () use ($owners, $owner, $fi, $newIdentity, $now): void {
@@ -180,15 +183,122 @@ try {
     });
     $security = new AppPrincipalSecurityData($db, [new FacebookSecurityContributor($db, $fa),
         new GoogleSecurityContributor($db), new TwoFactorSecurityData($db)]);
-    $anonymizer = new UserAnonymization($db, $revoker, $security);
-    check($anonymizer->anonymize($first, 'fixture456@gmail.com', $activity, $now, static fn (): bool => true), 'Native owner anonymization failed');
-    check(!$fi->hasIdentity($first) && !$gi->hasIdentity($first), 'Native owner anonymization must erase both providers');
+    $retentionOwner = new \SymSvel\Module\Users\Gdpr\UserRetentionOwner(
+        new InactiveUsers($db), new UserAnonymization($db, $revoker, $security));
+    $policy = new \SymSvel\Module\Gdpr\Retention\InactivityPolicy();
+    $cycles = new \SymSvel\Module\Gdpr\Retention\InactivityCycle(str_repeat('c', 32));
+    $notices = new \SymSvel\Module\Gdpr\Retention\InactivityNoticeRepository($db);
+    $config = new \SymSvel\Module\Gdpr\Settings\GdprConfiguration($manager, $requirements,
+        new \SymSvel\Module\Gdpr\Retention\PurgePolicy());
+    $loader = new \Twig\Loader\FilesystemLoader();
+    $loader->addPath($root.'/vendor/symsvel-framework/module-gdpr/back/templates', 'Gdpr');
+    $renderer = new \SymSvel\Module\Gdpr\Mail\InactivityNoticeRenderer(
+        new \SymSvel\Module\Mails\Mail\RegisteredMailRenderer(
+            new \SymSvel\Module\Mails\Mail\MailTemplateRegistry([new \SymSvel\Module\Gdpr\Mail\GdprMailTemplateProvider()]),
+            new \Twig\Environment($loader)));
+    $mailer = new class implements \Symfony\Component\Mailer\MailerInterface {
+        public int $calls = 0;
+        public function send(\Symfony\Component\Mime\RawMessage $message, ?\Symfony\Component\Mailer\Envelope $envelope = null): void
+        {
+            ++$this->calls;
+            throw new \LogicException('Qualification must never send mail.');
+        }
+    };
+    $dispatch = new \SymSvel\Module\Gdpr\Retention\InactivityNoticeDispatch($policy, $cycles, $notices, $config,
+        new \SymSvel\Module\Gdpr\Consent\TrustedConsentOrigin('https://app.qualification.test'), $renderer,
+        new \SymSvel\Module\Mails\Mail\ConfiguredMailSender(new \SymSvel\Module\Mails\Mail\MailSender($mailer), $manager));
+    $retention = new \SymSvel\Module\Gdpr\Retention\InactivityProcessor(
+        new \SymSvel\Module\Gdpr\Retention\AccountRetentionOwnerRegistry([$retentionOwner]),
+        new \SymSvel\Module\Gdpr\Retention\AccountErasureContributorRegistry($db, []),
+        $config, $policy, $cycles, $notices, $dispatch);
+    foreach (['gdpr.enabled' => '1', 'gdpr.inactivity_enabled' => '1', 'gdpr.inactivity_months' => '12',
+        'gdpr.inactivity_warning_days' => '7', 'gdpr.deletion_mode' => 'anonymize'] as $key => $value) {
+        $manager->set($key, $value);
+    }
+    $manager->flush();
+    $protected = $issuer->issue($owner, $now)->access->raw;
+    $deleteOwner = new TokenSubject('app', $deleteTarget);
+    $deleteAccess = $issuer->issue($deleteOwner, $now)->access->raw;
+    $pending = [];
+    foreach ([$first, $other, $deleteTarget] as $index => $id) {
+        $ip = '127.0.0.'.($index + 2);
+        $facebookPending = $fa->start($proof, $fc->fingerprint(), $ip, $now, 'link', $id);
+        $googlePending = $ga->start($proof, $gc->fingerprint(), $ip, $now, 'link', $id);
+        check($facebookPending !== null && $googlePending !== null, 'Pending links must exist before retention');
+        $pending[$id] = [$facebookPending, $googlePending];
+    }
+
+    // The confirmed notice is fixture data, not a real outbound email.
+    $confirmNotice = function (int $id, string $email, string $mode) use ($cycles, $notices, $activity, $now): string {
+        $cycle = $cycles->fingerprint($id, $email, $activity, 12, 7, $mode);
+        $sent = $now->modify('-8 days');
+        $attempt = $notices->claim($id, $cycle, $sent);
+        check($attempt !== null && $notices->confirm($id, $cycle, $attempt, $sent), 'Fixture notice confirmation failed');
+        return $cycle;
+    };
+    $assertErased = function (int $id) use ($db, $fi, $gi, $fa, $ga, $fc, $gc, $pending, $proof, $now): void {
+        check(!$fi->hasIdentity($id) && !$gi->hasIdentity($id), 'Both provider links must be erased');
+        foreach (['facebook', 'google'] as $provider) {
+            check((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_'.$provider.'_login_attempts WHERE user_id = ?', [$id]) === 0,
+                'Provider attempts and grants must be erased');
+        }
+        foreach (['symsvel_auth_access_tokens', 'symsvel_auth_refresh_tokens'] as $table) {
+            check((int) $db->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE context = ? AND principal_id = ?', ['app', $id]) === 0,
+                'Native sessions must be erased');
+        }
+        [$facebookPending, $googlePending] = $pending[$id];
+        check(!$fa->consume($facebookPending->state, $proof, $fc->fingerprint(), $now, 'link', $id), 'Erased Facebook link attempt revived');
+        check($ga->consume($googlePending->authorization->state, $proof, $gc->fingerprint(), $now, 'link', $id) === null,
+            'Erased Google link attempt revived');
+    };
+    $firstCycle = $confirmNotice($first, 'fixture456@gmail.com', 'anonymize');
+    check($retention->run($now, true)['counts']['treated'] === 0, 'Active sessions must protect candidates despite notice');
+    check($fi->hasIdentity($first) && $gi->hasIdentity($first), 'Protected links changed');
+    check($access->verify($protected, 'app', $now) !== null, 'Protected session changed');
+    $revoker->revokeAll($owner, $now);
+    $dry = $retention->run($now, false);
+    check($dry['counts']['erase'] === 1 && $dry['counts']['treated'] === 0, 'Dry run must identify candidate without mutation');
+    check($fi->hasIdentity($first) && $gi->hasIdentity($first), 'Dry run erased provider data');
+    $report = $retention->run($now, true);
+    check($report['counts']['treated'] === 1 && $report['counts']['errors'] === 0, 'Native GDPR anonymization failed');
+    $assertErased($first);
+    check($notices->find($first, $firstCycle) === null, 'Anonymization notice must be removed');
+    $row = $db->fetchAssociative('SELECT email, enabled, anonymized_at FROM symsvel_users WHERE id = ?', [$first]);
+    check($row !== false && $row['anonymized_at'] !== null && !(bool) $row['enabled'] &&
+        str_ends_with($row['email'], '@example.invalid'), 'Anonymization must retain only the native anonymized account');
+    $db->transactional(function () use ($providers, $gg, $now): void {
+        check(!$providers->allows($gg, $now), 'Google grant revived after native GDPR anonymization');
+    });
     check($fi->hasIdentity($other) && $gi->hasIdentity($other), 'Other owner must remain unaffected by anonymization');
-    check($access->verify($otherAccess, 'app', $now) !== null, 'Other session must survive');
-    check((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_users') === 2, 'Anonymization must retain local accounts');
+    check($access->verify($otherAccess, 'app', $now) !== null, 'Other session must survive anonymization');
+
+    // A separate candidate qualifies physical deletion, under its own policy cycle.
+    $manager->set('gdpr.deletion_mode', 'delete');
+    $manager->flush();
+    $deleteCycle = $confirmNotice($deleteTarget, 'fixture987@gmail.com', 'delete');
+    check($retention->run($now, true)['counts']['treated'] === 0, 'Live session must also block physical deletion');
+    check($access->verify($deleteAccess, 'app', $now) !== null, 'Protected deletion candidate session changed');
+    $revoker->revokeAll($deleteOwner, $now);
+    $dry = $retention->run($now, false);
+    check($dry['counts']['erase'] === 1 && $dry['counts']['treated'] === 0, 'Physical deletion dry run must not mutate');
+    check($fi->hasIdentity($deleteTarget) && $gi->hasIdentity($deleteTarget), 'Dry run removed deletion candidate links');
+    $report = $retention->run($now, true);
+    check($report['counts']['treated'] === 1 && $report['counts']['errors'] === 0, 'Native GDPR physical deletion failed');
+    $assertErased($deleteTarget);
+    check($notices->find($deleteTarget, $deleteCycle) === null, 'Deletion notice must be removed');
+    check($db->fetchOne('SELECT id FROM symsvel_users WHERE id = ?', [$deleteTarget]) === false, 'Physical deletion must remove the user');
+    check($db->fetchOne('SELECT id FROM symsvel_users WHERE id = ?', [$first]) !== false, 'Anonymized account must remain');
+    check($fi->hasIdentity($other) && $gi->hasIdentity($other), 'Other provider links must survive both GDPR operations');
+    check($access->verify($otherAccess, 'app', $now) !== null, 'Other native session must survive both GDPR operations');
+    foreach (['facebook', 'google'] as $provider) {
+        check((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_'.$provider.'_login_attempts WHERE user_id = ?', [$other]) === 1,
+            'Other pending link must survive both GDPR operations');
+    }
+    check((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_users') === 2, 'Only physical deletion removes the user');
+    check($mailer->calls === 0, 'No real email may be sent by this fixture');
     check($fbHttp->getRequestsCount() === 3 && $googleHttp->getRequestsCount() === 1, 'Unexpected provider exchange count');
 } finally {
     $kernel->shutdown();
 }
 
-echo "Real dual-provider services, cross-provider state/grant isolation, signed notification and native owner anonymization qualified.\n";
+echo "Real dual-provider services, cross-provider state/grant isolation, signed notification and native GDPR anonymization/deletion qualified.\n";

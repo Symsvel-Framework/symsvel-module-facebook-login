@@ -109,3 +109,6 @@ Correctif 4B.2a : les deux path repositories doivent pointer vers des racines r�
 
 ## Lot 4B.2b / Dual-provider App
 FR : l'App jetable conserve les tests isolés et assemble ensuite les deux modules réels et leurs dictionnaires. Playwright vérifie le verrou partagé des actions, l'isolation des états et preuves, le routage Auth et les panneaux de profil indépendants. EN: the same disposable App runs individual tests before installing both real providers; browser tests cover shared busy state, provider-specific callbacks, isolated tab storage and independent profile panels. External APIs are mocked; native host integration remains pending.
+
+## Lot 4B.3 / Native GDPR coordinator
+FR : les deux fournisseurs sont qualifiés dans le Back jetable avec les vrais services GDPR et Users, préavis confirmé synthétique, protection des sessions actives, dry-run et traitement des deux modes. Les données des autres propriétaires sont conservées ; aucun email ni échange externe réel. EN: native GDPR policy and owner coordinator qualify both anonymization and physical deletion with independent notice cycles, active-session protection, dry-run, complete target erasure and unaffected other-owner data. Fixture-only confirmed notices; no outbound email. Pending CI, concurrency and live CT.
