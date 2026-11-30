@@ -34,6 +34,17 @@ final readonly class FacebookConfiguration
         return $this->appSecret;
     }
 
+    /** The revision must come from a persisted Settings snapshot, not a hash of current values. */
+    public function fingerprint(string $revision): string
+    {
+        if (preg_match('/^[a-f0-9]{64}$/D', $revision) !== 1) {
+            throw new \InvalidArgumentException('Invalid configuration revision.');
+        }
+        return hash_hmac('sha256', json_encode([
+            self::GRAPH_VERSION, $this->appId, $this->redirectUri, $revision,
+        ], JSON_THROW_ON_ERROR), $this->appSecret);
+    }
+
     public function __debugInfo(): array
     {
         return ['appId' => $this->appId, 'redirectUri' => $this->redirectUri];

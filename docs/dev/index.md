@@ -7,3 +7,8 @@ Traductions App : dictionnaires JSON strict exportés en TypeScript, clés app.f
 
 ## EN
 Isolated protocol only, with no public routes or native sessions. Use a dedicated HTTP client without profiling or logging. The future caller must atomically consume a browser-bound state before exchanging a code. Email is an unverified hint; identity is scoped to the Meta app. No Auth or Users integration yet. Run `composer install` and `composer qa` with PHP 8.4. See the ADR for remaining security and release gates.
+
+## Lot 2A / Temporary authorizations
+`FacebookAttemptStore` persiste les digests du state et de la preuve, le contexte login/link et le quota, jamais le code OAuth ni le token. `FacebookAuthorizationFlow` lie les tentatives à la révision persistée de configuration et consomme atomiquement avant l'échange ; durée 5 minutes, une tentative par IP et tranche de 10 secondes. La CI utilise SQLite. Aucun endpoint ni intégration Settings/Users. L'identifiant local en mode link est uniquement un contexte de liaison, pas une preuve d'authentification ; le futur appelant doit prouver la session et relire les réglages actifs. Ne pas appeler le client de bas niveau directement depuis un contrôleur.
+
+The internal flow stores only digests and context; a single autocommitted conditional UPDATE consumes state before any remote request. The caller must supply a trusted persisted configuration revision and verified link owner. No route, identity association or native session is exposed. SQLite tests exercise the migration and replay protection; cross-database qualification remains pending.

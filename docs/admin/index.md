@@ -5,3 +5,7 @@ Module non opérationnel dans ce lot. Pour les futurs CT, créer une application
 
 ## EN
 Not operational in this milestone. For future crash tests, create a separate Meta developer app, configure web login, authorize the tester and register the exact HTTPS App callback. Never share the App Secret. Admin settings and production approval are pending.
+
+Lot 2A : les tentatives expirent après cinq minutes. Aucun réglage ni bouton n'est encore disponible.
+
+Milestone 2A: attempts expire after five minutes; no administrator settings or login button are available yet.

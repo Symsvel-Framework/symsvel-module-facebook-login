@@ -2,7 +2,9 @@
     "schema": 1,
     "name": "FacebookLogin",
     "dependencies": {},
-    "tables": [],
+    "tables": [
+        "symsvel_facebook_login_attempts"
+    ],
     "components": {
         "back": "back",
         "app": "app"
