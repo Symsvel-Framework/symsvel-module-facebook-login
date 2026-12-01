@@ -31,7 +31,8 @@ export function prepareRedirect(raw: unknown, proof: string, mode: Mode, origin:
 export function readCallback(url: URL, storage: Storage, now = Date.now()): Callback | null {
   const raw = storage.getItem(storageKey);
   storage.removeItem(storageKey);
-  if (!raw || url.hash || url.searchParams.has('error') ||
+  // Meta can append the inert legacy fragment. Never accept fragment-supplied OAuth data.
+  if (!raw || (url.hash && url.hash !== '#_=_') || url.searchParams.has('error') ||
     url.searchParams.getAll('code').length !== 1 || url.searchParams.getAll('state').length !== 1) return null;
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');

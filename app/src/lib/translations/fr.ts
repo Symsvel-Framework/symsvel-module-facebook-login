@@ -5,7 +5,7 @@ export default {
   "back": "Retour à la connexion",
   "title": "Connexion Facebook",
   "confirm": "Confirmez votre compte",
-  "password": "Mot de passe actuel",
+  "password": "Mot de passe de votre compte sur l’application (pas celui de Facebook)",
   "factor": "Code authentificateur ou de secours (si activé)",
   "submit": "Associer le compte Facebook",
   "linked": "Compte Facebook associé.",

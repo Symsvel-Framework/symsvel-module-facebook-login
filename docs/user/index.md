@@ -21,3 +21,7 @@ EN: open the Security tab of your App profile to see your Facebook association. 
 ## Demande Meta / Meta request
 FR : une demande de suppression des données Facebook Login traitée via Meta donne accès à un reçu temporaire, sans exposer votre identité. Elle ne supprime pas votre compte local ni ses données métier. Les autres demandes relatives aux données personnelles suivent la procédure de confidentialité du projet.
 EN: a processed Facebook Login data deletion request through Meta provides a temporary receipt without exposing your identity. It does not delete your local account or business data. Other personal data requests follow the project's privacy procedure.
+
+FR : saisissez le mot de passe de votre compte sur l'application, jamais celui de Facebook, pour associer ou dissocier Facebook.
+
+EN: when linking or unlinking Facebook, enter your application account password, never your Facebook password.

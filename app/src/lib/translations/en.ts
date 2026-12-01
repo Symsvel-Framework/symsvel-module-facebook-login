@@ -5,7 +5,7 @@ export default {
   "back": "Back to sign in",
   "title": "Facebook sign-in",
   "confirm": "Confirm your account",
-  "password": "Current password",
+  "password": "Your application account password (not your Facebook password)",
   "factor": "Authenticator or recovery code (if enabled)",
   "submit": "Link Facebook account",
   "linked": "Facebook account linked.",

@@ -91,3 +91,9 @@ EN: all six jobs passed on 6bdb618, including the disposable native distribution
 FR : les références feature précédentes restent un historique de qualification. Le job résout les dépendances intégrées `dev-dev`, contrôle les révisions et assemble Google dev `9bde3b3e5b06711d061d6a8c914765c063ad8c25` (QA 46472582463 verte) avec Facebook. App fournit nativement les deux callbacks ; aucun patch spécifique au callback Facebook. Les 26 clés App et quatre clés BO FR/EN Facebook, ainsi que les cinq clés BO Google, sont qualifiées. Les diagnostics techniques sont conformes à l'ADR 0012 du socle. Aucun CT réel ni distribution publiée n'est acquis par cette étape.
 
 EN: prior feature pins are historical evidence. Qualify integrated dev dependencies, Google dev and the native App callback classifier; verify both providers' BO dictionaries and the complete lifecycle. Live CT and actual catalog distribution remain open.
+
+## Régression du CT réel / Real CT regression
+
+FR : CT association et connexion Choralys validés le 1er décembre avec le fragment Meta exact `#_=_`. Refaire CT02/CT03 sur installation vierge ; vérifier le nettoyage intégral de l'URL et la confirmation du mot de passe App en FR/EN. Les tests simulent ce fragment dans les deux parcours et refusent les fragments modifiés, le rejeu, la preuve invalide et l'expiration.
+
+EN: Choralys linking/sign-in passed on December 1 with the exact Meta fragment `#_=_`. Repeat CT02/CT03 on a fresh install; check URL cleanup and FR/EN App password labels. Tests exercise both flows and reject modified fragments, replay, invalid proof and expiry.

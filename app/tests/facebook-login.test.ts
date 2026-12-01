@@ -37,11 +37,27 @@ describe('Facebook browser-bound authorization', () => {
   });
   it.each([origin + '/facebook-login/callback?error=access_denied&state=' + state,
     callback.href + '&state=' + state, callback.href + '&code=second',
-    callback.href.replace(state, 'x'.repeat(43)), callback.href + '#fragment'])('rejects invalid response and consumes proof: %s', raw => {
+    callback.href.replace(state, 'x'.repeat(43)), callback.href + '#fragment',
+    callback.href + '#_=_&access_token=fixture', callback.href + '#%5F%3D%5F',
+    callback.href + '&error=access_denied#_=_', callback.href + '&code=second#_=_',
+    callback.href.replace(state, 'x'.repeat(43)) + '#_=_'])('rejects invalid response and consumes proof: %s', raw => {
     const store = storage();
     prepareRedirect(authorization.href, proof, 'link', origin, store, now);
     expect(readCallback(new URL(raw), store, now)).toBeNull();
     expect(store.getItem(storageKey)).toBeNull();
+  });
+  it.each(['login', 'link'] as const)('accepts only the inert Meta fragment for %s and consumes once', mode => {
+    const store = storage();
+    prepareRedirect(authorization.href, proof, mode, origin, store, now);
+    const url = new URL(callback.href + '#_=_');
+    expect(readCallback(url, store, now)).toEqual({ mode, code: 'fixture', state, proof });
+    expect(readCallback(url, store, now)).toBeNull();
+    prepareRedirect(authorization.href, proof, mode, origin, store, now);
+    expect(readCallback(url, store, now + 300000)).toBeNull();
+    prepareRedirect(authorization.href, proof, mode, origin, store, now);
+    const record = JSON.parse(store.getItem(storageKey)!);
+    store.setItem(storageKey, JSON.stringify({ ...record, proof: 'invalid' }));
+    expect(readCallback(url, store, now)).toBeNull();
   });
   it('rejects expired attempt and keeps link separate from login', () => {
     const store = storage();

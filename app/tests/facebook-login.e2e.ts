@@ -55,12 +55,13 @@ async function fixture(page: Page, initial: { enabled: boolean; linked: boolean 
   });
   await page.route('https://www.facebook.com/**', route => {
     expect(route.request().url()).toBe(authUrl.href);
-    return route.fulfill({ status: 302, headers: { location: callback } });
+    return route.fulfill({ status: 302, headers: { location: callback + '#_=_' } });
   });
   await page.route('**/apiopen/auth/browser/external/facebook?*', async route => {
     externalCalls++;
     expect(route.request().postDataJSON()).toEqual({ code: 'fixture-code', state, browser_proof: proof });
     expect(new URL(page.url()).search).toBe('');
+    expect(new URL(page.url()).hash).toBe('');
     expect((await route.request().allHeaders()).referer).toBeUndefined();
     authenticated = true;
     return route.fulfill({ json: tokens });
@@ -72,6 +73,7 @@ async function fixture(page: Page, initial: { enabled: boolean; linked: boolean 
       code: 'fixture-code', state, browser_proof: proof, password: 'local-password', factor_code: '123456'
     });
     expect(new URL(page.url()).search).toBe('');
+    expect(new URL(page.url()).hash).toBe('');
     linked = true;
     return route.fulfill({ json: { status: 'linked' } });
   });
@@ -135,7 +137,7 @@ test('profile links after local confirmation and unlinks even with Facebook disa
   await expect(page).toHaveURL(origin + '/facebook-login/callback');
   expect(mock.counts().completeCalls).toBe(0);
   expect(await page.evaluate(storageKey => sessionStorage.getItem(storageKey), key)).toBeNull();
-  await page.getByLabel('Current password').fill('local-password');
+  await page.getByLabel('Your application account password (not your Facebook password)').fill('local-password');
   await page.getByLabel('Authenticator or recovery code (if enabled)').fill('123456');
   await page.getByRole('button', { name: 'Link Facebook account' }).click();
   await expect(page.getByRole('status')).toContainText('Facebook account linked.');
@@ -145,12 +147,12 @@ test('profile links after local confirmation and unlinks even with Facebook disa
   await page.getByRole('link', { name: 'Back to profile' }).click();
   await expect(panel).toContainText('Facebook sign-in is currently disabled.');
   await panel.getByRole('button', { name: 'Unlink Facebook account' }).click();
-  await panel.getByLabel('Current password').fill('local-password');
+  await panel.getByLabel('Your application account password (not your Facebook password)').fill('local-password');
   await panel.getByRole('button', { name: 'Cancel' }).click();
   expect(mock.counts().unlinkCalls).toBe(0);
   await panel.getByRole('button', { name: 'Unlink Facebook account' }).click();
-  await expect(panel.getByLabel('Current password')).toHaveValue('');
-  await panel.getByLabel('Current password').fill('local-password');
+  await expect(panel.getByLabel('Your application account password (not your Facebook password)')).toHaveValue('');
+  await panel.getByLabel('Your application account password (not your Facebook password)').fill('local-password');
   await panel.getByRole('button', { name: 'Unlink Facebook account' }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(mock.counts()).toEqual({ externalCalls: 0, completeCalls: 1, unlinkCalls: 1, logoutCalls: 1 });
