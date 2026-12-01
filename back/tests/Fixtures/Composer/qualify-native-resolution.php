@@ -10,7 +10,7 @@ $mode = $argv[2] ?? '';
 $head = $argv[3] ?? '';
 $googleSource = realpath($argv[4] ?? '');
 $google = 'symsvel-framework/module-google-login';
-$googleHead = '9bde3b3e5b06711d061d6a8c914765c063ad8c25';
+$googleHead = '13166736444ce6edbc348c7c48d16977af254bbf';
 if ($googleSource === false || !is_file($googleSource.'/composer.json') || $source === false || $target === false || $source === $target ||
     !is_dir($target) || !in_array($mode, ['--prepare', '--verify'], true) ||
     !preg_match('/^[a-f0-9]{40}$/D', $head)) {
@@ -28,7 +28,7 @@ $pins = [
     'module-auth' => ['dev-dev', '7491f6d51e05d2c00551ce7fbbea4bd5e808b9b0'],
     'module-settings' => ['dev-dev', '50a3e3f9ad14a35eed9b797a71864272d8f3aa20'],
     'module-two-factor' => ['dev-dev', '632d40d52ff4887f590a64bb238a3161c8d9aa84'],
-    'module-users' => ['dev-dev', '8db13c589310232558252bd7877ba01540f405a3'],
+    'module-users' => ['dev-dev', '9ba8652a600fd54a28310b6213a62bb33b5c5d52'],
     'module-gdpr' => ['dev-dev', 'da9cc767011b2957dd735c21560b46daa04074ea'],
     'module-tracking' => ['dev-dev', '9798ef0e70b653a03b2eba4e2f3d5a5ac7a2acb7'],
     'tooling' => ['dev-dev', '6bac0cd82a9b17bfde44807a5282a07ddd54ae22'],

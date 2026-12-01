@@ -110,12 +110,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-back
-          ref: 2ab24b475f3570e9db00696cd7b6b6bae85565c5
+          ref: a0631db3b369c699ddf32643309f007cf2615408
           path: qualification-back
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-google-login
-          ref: 9bde3b3e5b06711d061d6a8c914765c063ad8c25
+          ref: 13166736444ce6edbc348c7c48d16977af254bbf
           path: qualification-google
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -158,7 +158,7 @@ jobs:
           # The Settings ownership pass checks real paths. Nested module roots are ambiguous.
           # Preserve Git metadata for Composer's exact path-repository reference.
           git clone --local --no-hardlinks "$PWD/qualification-google" "$google_source"
-          test "$(git -C "$google_source" rev-parse HEAD)" = "9bde3b3e5b06711d061d6a8c914765c063ad8c25"
+          test "$(git -C "$google_source" rev-parse HEAD)" = "13166736444ce6edbc348c7c48d16977af254bbf"
           git -C qualification-back archive HEAD | tar -x -C "$target"
           rm "$target/composer.lock"
           php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
@@ -228,7 +228,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-users
-          ref: 8db13c589310232558252bd7877ba01540f405a3
+          ref: 9ba8652a600fd54a28310b6213a62bb33b5c5d52
           path: qualification-users
       - uses: actions/checkout@v4
         with:
@@ -243,7 +243,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-google-login
-          ref: 9bde3b3e5b06711d061d6a8c914765c063ad8c25
+          ref: 13166736444ce6edbc348c7c48d16977af254bbf
           path: browser-google
           persist-credentials: false
       - uses: actions/setup-node@v4

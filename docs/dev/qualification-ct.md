@@ -97,3 +97,9 @@ EN: prior feature pins are historical evidence. Qualify integrated dev dependenc
 FR : CT association et connexion Choralys validés le 1er décembre avec le fragment Meta exact `#_=_`. Refaire CT02/CT03 sur installation vierge ; vérifier le nettoyage intégral de l'URL et la confirmation du mot de passe App en FR/EN. Les tests simulent ce fragment dans les deux parcours et refusent les fragments modifiés, le rejeu, la preuve invalide et l'expiration.
 
 EN: Choralys linking/sign-in passed on December 1 with the exact Meta fragment `#_=_`. Repeat CT02/CT03 on a fresh install; check URL cleanup and FR/EN App password labels. Tests exercise both flows and reject modified fragments, replay, invalid proof and expiry.
+
+## Graphe après CT Choralys / Post-Choralys CT graph
+
+FR : requalification avec Users dev 9ba8652a600fd54a28310b6213a62bb33b5c5d52, Google Login dev 13166736444ce6edbc348c7c48d16977af254bbf et Back dev a0631db3b369c699ddf32643309f007cf2615408. Les marqueurs de credentials Users et la récupération native ne changent pas le contrat d'association Facebook : un compte local confirmé et un mot de passe utilisable restent obligatoires, notamment pour un compte initialement créé avec Google. Aucun ajout de dépendance runtime Facebook vers Google. Les tests de coexistence assemblent les versions actuelles.
+
+EN: requalify against the Users, Google Login and Back dev revisions above. Native credential states and recovery do not change Facebook linking: a confirmed local account and a usable local password are required, including accounts initially created through Google. No Facebook-to-Google runtime dependency is introduced. Coexistence tests assemble the current revisions.
