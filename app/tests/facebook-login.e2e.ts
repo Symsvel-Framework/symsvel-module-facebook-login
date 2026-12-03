@@ -33,6 +33,7 @@ async function fixture(page: Page, initial: { enabled: boolean; linked: boolean 
   await page.route('**/apiopen/auth/browser/refresh?*', route =>
     authenticated ? route.fulfill({ json: tokens }) : route.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } }));
   await page.route('**/api/auth/me?*', route => route.fulfill({ json: { id: 7, context: 'app' } }));
+  await page.route('**/api/users/profile/avatar', route => route.fulfill({ json: { data: null } }));
   await page.route('**/api/users/profile?*', route => route.fulfill({
     json: { data: { id: 7, email: 'profile@example.test', language: 'en', email_verified: true } }
   }));

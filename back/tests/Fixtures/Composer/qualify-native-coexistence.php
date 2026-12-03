@@ -44,6 +44,14 @@ use SymSvel\Module\Users\Auth\UserIdentityProvider;
 use SymSvel\Module\Users\Auth\UserPasswordResetIdentity;
 use SymSvel\Module\Users\Service\InactiveUsers;
 use SymSvel\Module\Users\Service\UserAdministration;
+use SymSvel\Module\Users\Service\UserAvatarRelations;
+use SymSvel\Module\Users\Service\UserAvatarStorage;
+use SymSvel\Module\Documents\DocumentService;
+use SymSvel\Module\Documents\Persistence\DocumentRepository;
+use SymSvel\Module\Documents\Storage\LocalStorageOperator;
+use SymSvel\Module\Documents\Storage\StorageUrlResolver;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Psr\Log\NullLogger;
 use SymSvel\Module\Users\Service\UserAnonymization;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -94,7 +102,12 @@ try {
     $activity = $now->modify('-13 months');
     $tokens = new DbalTokenStore($db);
     $revoker = new TokenSessionRevoker($tokens);
-    $users = new UserAdministration($db, $revoker);
+    $documents = new DocumentService(new DocumentRepository($db),
+        new LocalStorageOperator(dirname($root).'/storage'),
+        new StorageUrlResolver('', backendOrigin: 'https://api.qualification.test'));
+    $avatars = new UserAvatarRelations($db, $documents);
+    $avatarStorage = new UserAvatarStorage($documents);
+    $users = new UserAdministration($db, $revoker, $avatars, new NullLogger());
     $mailboxes = new UserPasswordResetIdentity($db);
     $owners = new ContextIdentityProvider([new UserIdentityProvider($em)]);
     $fa = new FacebookAttemptStore($db, str_repeat('s', 32));
@@ -124,6 +137,22 @@ try {
         $ids[] = $id;
     }
     [$first, $other, $deleteTarget] = $ids;
+    // Real private photos for all three owners, using the native lifecycle.
+    $photo = tempnam(dirname($root), 'coexistence-avatar-');
+    check($photo !== false, 'Fixture photo unavailable');
+    $photoBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', true);
+    $photos = [];
+    try {
+        check(file_put_contents($photo, $photoBytes) === strlen($photoBytes), 'Fixture photo write failed');
+        foreach ($ids as $id) {
+            $operation = $avatars->beginUpload($id);
+            $document = $avatarStorage->upload($id, $operation, new UploadedFile($photo, 'avatar.png', 'image/png', UPLOAD_ERR_OK, true));
+            $avatars->attach($id, $operation, $document);
+            $photos[$id] = $document;
+        }
+    } finally {
+        unlink($photo);
+    }
     $owner = new TokenSubject('app', $first);
     $proof = str_repeat('p', 43);
     $fattempt = $fa->start($proof, $fc->fingerprint(), '127.0.0.1', $now);
@@ -169,6 +198,7 @@ try {
     check($processor->process($signed, $now) !== null, 'Signed Facebook notification failed');
     check(!$fi->hasIdentity($first) && $gi->hasIdentity($first), 'Facebook deletion must preserve the Google association');
     check($fi->hasIdentity($other) && $gi->hasIdentity($other), 'Other owner must remain unaffected');
+    check($avatars->current($first)?->id === $photos[$first]->id, 'Provider unlink must preserve the native avatar');
     check($access->verify($firstAccess, 'app', $now) === null && $access->verify($otherAccess, 'app', $now) !== null, 'Only target sessions must be revoked');
     $db->transactional(function () use ($providers, $owners, $owner, $fg, $gg, $now): void {
         check($owners->lockActive($owner), 'Native owner lock failed');
@@ -185,7 +215,7 @@ try {
     $security = new AppPrincipalSecurityData($db, [new FacebookSecurityContributor($db, $fa),
         new GoogleSecurityContributor($db), new TwoFactorSecurityData($db)]);
     $retentionOwner = new \SymSvel\Module\Users\Gdpr\UserRetentionOwner(
-        new InactiveUsers($db), new UserAnonymization($db, $revoker, $security));
+        new InactiveUsers($db), new UserAnonymization($db, $revoker, $security, $avatars, new NullLogger()));
     $policy = new \SymSvel\Module\Gdpr\Retention\InactivityPolicy();
     $cycles = new \SymSvel\Module\Gdpr\Retention\InactivityCycle(str_repeat('c', 32));
     $notices = new \SymSvel\Module\Gdpr\Retention\InactivityNoticeRepository($db);
@@ -263,6 +293,8 @@ try {
     $report = $retention->run($now, true);
     check($report['counts']['treated'] === 1 && $report['counts']['errors'] === 0, 'Native GDPR anonymization failed');
     $assertErased($first);
+    check($avatars->current($first) === null && $documents->find($photos[$first]->id) === null, 'Anonymization must remove the private avatar');
+    check(!file_exists(dirname($root).'/storage/private/'.$photos[$first]->storageKey), 'Anonymized avatar bytes remain');
     check($notices->find($first, $firstCycle) === null, 'Anonymization notice must be removed');
     $row = $db->fetchAssociative('SELECT email, enabled, anonymized_at FROM symsvel_users WHERE id = ?', [$first]);
     check($row !== false && $row['anonymized_at'] !== null && !(bool) $row['enabled'] &&
@@ -286,6 +318,16 @@ try {
     $report = $retention->run($now, true);
     check($report['counts']['treated'] === 1 && $report['counts']['errors'] === 0, 'Native GDPR physical deletion failed');
     $assertErased($deleteTarget);
+    check($avatars->current($deleteTarget) === null && $documents->find($photos[$deleteTarget]->id) === null, 'Physical deletion must remove the private avatar');
+    check(!file_exists(dirname($root).'/storage/private/'.$photos[$deleteTarget]->storageKey), 'Deleted avatar bytes remain');
+    check($avatars->current($other)?->id === $photos[$other]->id, 'Other owner avatar changed');
+    $stream = $documents->openRead($photos[$other]->id);
+    try {
+        check(stream_get_contents($stream) === $photoBytes, 'Other owner avatar bytes changed');
+    } finally {
+        fclose($stream);
+    }
+    check((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_user_avatar_operations') === 0, 'Avatar cleanup intent remains');
     check($notices->find($deleteTarget, $deleteCycle) === null, 'Deletion notice must be removed');
     check($db->fetchOne('SELECT id FROM symsvel_users WHERE id = ?', [$deleteTarget]) === false, 'Physical deletion must remove the user');
     check($db->fetchOne('SELECT id FROM symsvel_users WHERE id = ?', [$first]) !== false, 'Anonymized account must remain');

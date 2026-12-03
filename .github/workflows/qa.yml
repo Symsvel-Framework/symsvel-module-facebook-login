@@ -19,7 +19,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_sqlite, pcntl, sodium
+          extensions: pdo_sqlite, pcntl, sodium, fileinfo
       - run: composer validate --no-check-lock --strict
       - name: Install Composer dependencies
         env:
@@ -81,7 +81,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl, sodium
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl, sodium, fileinfo
       - name: Install Composer dependencies
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -110,24 +110,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-back
-          ref: a0631db3b369c699ddf32643309f007cf2615408
+          ref: 5b2a85f957d5a3c4089ff12968128326356da8e9
           path: qualification-back
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-google-login
-          ref: 93d6efcb469bc553903fa300c17eed260760e9d2
+          ref: 310f831cceca28f01f82c27f0e7619d8d9d3d5da
           path: qualification-google
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-app
-          ref: 00d75b34e254297b878d7bd31e458ba8d3e3c2cb
+          ref: 0b11b915d1fd3ebf87b9237e02aca0c4a2c92960
           path: qualification-app
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-bo
-          ref: bd45eacd5852d91db55d84ed986230ccee8e59d1
+          ref: 06956fdfd3932fe2a03d6714349ff3bc0990c7a0
           path: qualification-bo
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -138,7 +138,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, iconv, intl, pdo_sqlite, sodium
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, fileinfo
           coverage: none
           tools: composer:v2
       - name: Resolve the native Back graph with Facebook Login and Tracking
@@ -158,7 +158,7 @@ jobs:
           # The Settings ownership pass checks real paths. Nested module roots are ambiguous.
           # Preserve Git metadata for Composer's exact path-repository reference.
           git clone --local --no-hardlinks "$PWD/qualification-google" "$google_source"
-          test "$(git -C "$google_source" rev-parse HEAD)" = "93d6efcb469bc553903fa300c17eed260760e9d2"
+          test "$(git -C "$google_source" rev-parse HEAD)" = "310f831cceca28f01f82c27f0e7619d8d9d3d5da"
           git -C qualification-back archive HEAD | tar -x -C "$target"
           rm "$target/composer.lock"
           php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
@@ -172,6 +172,10 @@ jobs:
           composer --working-dir="$target" dump-autoload --no-interaction
           test -f "$target/vendor/autoload_runtime.php"
           test -L "$target/vendor/symsvel-framework/module-facebook-login"
+          export STORAGE_ROOT="$workspace/storage"
+          export STORAGE_PUBLIC_URL=https://api.qualification.test/media
+          export SYMSVEL_BACK_ORIGIN=https://api.qualification.test
+          (cd "$target" && php -r 'require "vendor/autoload.php"; (new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", false);')
           php "$target/scripts/symsvel-module-precache.php"
           php back/tests/Fixtures/Composer/qualify-native-kernel.php "$target"
           (cd "$target" && APP_ENV=test APP_DEBUG=0 APP_SECRET=qualification-only-not-a-production-secret php bin/console lint:container --no-interaction)
@@ -223,27 +227,32 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-app
-          ref: 00d75b34e254297b878d7bd31e458ba8d3e3c2cb
+          ref: 0b11b915d1fd3ebf87b9237e02aca0c4a2c92960
           path: assembled-app
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-users
-          ref: 9ba8652a600fd54a28310b6213a62bb33b5c5d52
+          ref: caf3c9e3850509f4f2973b7836e2301f171c222e
           path: qualification-users
       - uses: actions/checkout@v4
         with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 463e876ed12c0bb8c2b285be278c4ac8f84ea66d
+          path: qualification-documents
+      - uses: actions/checkout@v4
+        with:
           repository: Symsvel-Framework/symsvel-module-gdpr
-          ref: da9cc767011b2957dd735c21560b46daa04074ea
+          ref: 83eaf8424c885baf8be30d26933eb91cd1af39a9
           path: qualification-gdpr
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-tracking
-          ref: 9798ef0e70b653a03b2eba4e2f3d5a5ac7a2acb7
+          ref: 1c6ea6fc85e46ac481a86741830b030acca44134
           path: qualification-tracking
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-google-login
-          ref: 93d6efcb469bc553903fa300c17eed260760e9d2
+          ref: 310f831cceca28f01f82c27f0e7619d8d9d3d5da
           path: browser-google
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -263,7 +272,10 @@ jobs:
           mkdir -p assembled-app/e2e
           cp app/tests/facebook-login.e2e.ts assembled-app/e2e/facebook-login.e2e.ts
           mkdir -p assembled-app/src/lib/modules/users/routes/profile assembled-app/src/routes/profile assembled-app/src/lib/translations/users
-          cp qualification-users/app/src/lib/modules/users/*.ts assembled-app/src/lib/modules/users/
+          cp qualification-users/app/src/lib/modules/users/*.ts qualification-users/app/src/lib/modules/users/*.svelte assembled-app/src/lib/modules/users/
+          mkdir -p assembled-app/src/lib/modules/documents assembled-app/src/lib/translations/documents
+          cp qualification-documents/app/src/lib/modules/documents/* assembled-app/src/lib/modules/documents/
+          cp qualification-documents/app/src/lib/translations/*.ts assembled-app/src/lib/translations/documents/
           cp qualification-users/app/src/lib/translations/*.ts assembled-app/src/lib/translations/users/
           cp qualification-users/app/src/routes/profile/+page.svelte assembled-app/src/lib/modules/users/routes/profile/+page.svelte
           printf '<script lang="ts">\n  import ModulePage from "#lib/modules/users/routes/profile/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/profile/+page.svelte
