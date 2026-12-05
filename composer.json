@@ -40,7 +40,21 @@
     },
     "extra": {
         "symsvel-module": {
-            "manifest": "module.json"
+            "manifest": "module.json",
+            "catalogue": {
+                "schema": 1,
+                "name": {
+                    "en": "Facebook Login",
+                    "fr": "Connexion Facebook"
+                },
+                "description": {
+                    "en": "Sign in to App with Facebook.",
+                    "fr": "Connexion à l’App avec Facebook."
+                },
+                "requiresAny": [
+                    "app"
+                ]
+            }
         },
         "branch-alias": {
             "dev-main": "1.0.x-dev",
