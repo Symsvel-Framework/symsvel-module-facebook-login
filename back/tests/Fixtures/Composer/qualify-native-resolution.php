@@ -10,7 +10,7 @@ $mode = $argv[2] ?? '';
 $head = $argv[3] ?? '';
 $googleSource = realpath($argv[4] ?? '');
 $google = 'symsvel-framework/module-google-login';
-$googleHead = '310f831cceca28f01f82c27f0e7619d8d9d3d5da';
+$googleHead = 'a88a74abdc1fa55e54e14abff61cece661db7fc2';
 if ($googleSource === false || !is_file($googleSource.'/composer.json') || $source === false || $target === false || $source === $target ||
     !is_dir($target) || !in_array($mode, ['--prepare', '--verify'], true) ||
     !preg_match('/^[a-f0-9]{40}$/D', $head)) {
@@ -25,15 +25,15 @@ if (str_starts_with($sourcePrefix, $googlePrefix) || str_starts_with($googlePref
 }
 
 $pins = [
-    'module-documents' => ['dev-dev', '463e876ed12c0bb8c2b285be278c4ac8f84ea66d'],
-    'module-mails' => ['dev-dev', '6b56ecc3ae86041968ce25cbce46e61feb2a425c'],
+    'module-documents' => ['dev-dev', 'c1e5bea172da05d4249653d9412fc9dbb2ad70a0'],
+    'module-mails' => ['dev-dev', 'e1d0fb0a7c493e9dbae630dccddd1b9fea2a1d4d'],
     'module-auth' => ['dev-dev', '3828fb996af9d09decdf7f5643ca1eeeac3057ad'],
-    'module-settings' => ['dev-dev', 'c1f9106b2c86c177e82a586a08c60edc4d21e4ce'],
+    'module-settings' => ['dev-dev', '4d2234807fb2db21aeacfc0559fe8f40c100fbf9'],
     'module-two-factor' => ['dev-dev', '632d40d52ff4887f590a64bb238a3161c8d9aa84'],
-    'module-users' => ['dev-dev', 'caf3c9e3850509f4f2973b7836e2301f171c222e'],
+    'module-users' => ['dev-dev', '54d4c105fa3f84565221529a9a8a9dab1366da6a'],
     'module-gdpr' => ['dev-dev', '83eaf8424c885baf8be30d26933eb91cd1af39a9'],
-    'module-tracking' => ['dev-dev', '1c6ea6fc85e46ac481a86741830b030acca44134'],
-    'tooling' => ['dev-dev', 'a12c930d57b5a8efca3aa495800b9511bfce5650'],
+    'module-tracking' => ['dev-dev', '7dd407ddcf7026001add8eac3931c5b313173370'],
+    'tooling' => ['dev-dev', 'ce36d94ab63620485952aad8e9c362fecdbbb13b'],
 ];
 $manifest = json_decode((string) file_get_contents($target.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 $facebook = 'symsvel-framework/module-facebook-login';

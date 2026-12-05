@@ -154,3 +154,8 @@ EN: qualification follows the integrated dev graph and Google validated at `310f
 FR : les métadonnées publiques `extra.symsvel-module.catalogue` du package Composer déclarent le nom et la description FR/EN ainsi que les composants requis (`requiresAny`: ["app"]). Satis les publie sur le canal correspondant ; la CLI peut alors proposer ce module facultatif pendant create-project. Aucun changement de dépendances, de configuration ni d'activation métier. La disponibilité dépend de la version effectivement indexée.
 
 EN: public Composer metadata `extra.symsvel-module.catalogue` declares the EN/FR name and description and required components (`requiresAny`: ["app"]). Satis publishes it on the corresponding channel so the CLI can offer this optional module during create-project. No dependency, configuration or feature activation changes. Availability depends on the version actually indexed.
+
+
+FR : réalignement du graphe de qualification sur les révisions dev intégrées Back, Tooling, Documents, Users, Mails, Settings, Tracking et Google Login. Le contrôle strict des références réellement résolues dans composer.lock est conservé. Aucun changement de comportement OAuth.
+
+EN: align the qualification graph with the integrated Back, Tooling, Documents, Users, Mails, Settings, Tracking and Google Login dev revisions. Strict verification of the references actually resolved in composer.lock remains. No OAuth behavior changes.
