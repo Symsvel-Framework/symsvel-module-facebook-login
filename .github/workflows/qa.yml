@@ -1,5 +1,16 @@
 name: QA
-on: [push, pull_request]
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -8,5 +19,334 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-      - run: composer install --no-interaction --prefer-dist
+          extensions: pdo_sqlite, pcntl, sodium, fileinfo
+      - run: composer validate --no-check-lock --strict
+      - name: Install Composer dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          php back/tests/Fixtures/Composer/use-public-git.php composer.json
+          composer install --no-interaction --prefer-dist
+      - name: Verify qualified TwoFactor revision
+        run: |
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["version"] ?? null) === "v1.0.3" && ($package["source"]["reference"] ?? null) === "41b2df7fa6d48ae8ec03f2bb2c261268be25d347") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
+      - run: find back/src back/tests Migration -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
+
+  database-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: PostgreSQL
+            image: postgres:17
+            port: '5432:5432'
+            health: pg_isready -U symsvel -d facebook_ci
+            url: postgresql://symsvel:ci-only-password@127.0.0.1:5432/facebook_ci
+          - engine: MySQL
+            image: mysql:8.4
+            port: '3306:3306'
+            health: mysqladmin ping -h 127.0.0.1 --silent
+            url: mysql://symsvel:ci-only-password@127.0.0.1:3306/facebook_ci
+          - engine: MariaDB
+            image: mariadb:11.4
+            port: '3306:3306'
+            health: healthcheck.sh --connect --innodb_initialized
+            url: mysql://symsvel:ci-only-password@127.0.0.1:3306/facebook_ci
+    name: Database / ${{ matrix.engine }}
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          POSTGRES_USER: symsvel
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: facebook_ci
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_USER: symsvel
+          MYSQL_PASSWORD: ci-only-password
+          MYSQL_DATABASE: facebook_ci
+        ports:
+          - ${{ matrix.port }}
+        options: >-
+          --health-cmd="${{ matrix.health }}"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pcntl, sodium, fileinfo
+      - name: Install Composer dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          php back/tests/Fixtures/Composer/use-public-git.php composer.json
+          composer install --no-interaction --prefer-dist
+      - name: Verify qualified TwoFactor revision
+        run: |
+          php -r '$lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($lock["packages-dev"] as $package) { if ($package["name"] === "symsvel-framework/module-two-factor" && ($package["version"] ?? null) === "v1.0.3" && ($package["source"]["reference"] ?? null) === "41b2df7fa6d48ae8ec03f2bb2c261268be25d347") exit(0); } fwrite(STDERR, "Unexpected TwoFactor qualification revision.\n"); exit(1);'
+      - name: Qualify the migration, state lifecycle and concurrent contenders
+        env:
+          SYMSVEL_FACEBOOK_TEST_DATABASE_URL: ${{ matrix.url }}
+        run: |
+          php -r 'if (!function_exists("pcntl_fork")) exit(1);'
+          vendor/bin/phpunit -c back/phpunit.xml.dist back/tests/Integration
+
+  native-project-resolution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-back
+          ref: 8bdedc8816aa867a5a0e6a04db20b4a88e80ae9d
+          path: qualification-back
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-google-login
+          ref: 604541b74eceed70dc34583397b83b5e7e305879
+          path: qualification-google
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: 0b11b915d1fd3ebf87b9237e02aca0c4a2c92960
+          path: qualification-app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: 06956fdfd3932fe2a03d6714349ff3bc0990c7a0
+          path: qualification-bo
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: qualification-app/package-lock.json
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, fileinfo
+          coverage: none
+          tools: composer:v2
+      - name: Resolve the native Back graph with Facebook Login and Tracking
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          workspace="$(mktemp -d)"
+          trap 'rm -rf "$workspace"' EXIT
+          target="$workspace/backend"
+          google_source="$workspace/google-login"
+          mkdir -p "$target" "$workspace/app" "$workspace/bo"
+          git -C qualification-app archive HEAD | tar -x -C "$workspace/app"
+          git -C qualification-bo archive HEAD | tar -x -C "$workspace/bo"
+          head="$(git rev-parse HEAD)"
+          # The Settings ownership pass checks real paths. Nested module roots are ambiguous.
+          # Preserve Git metadata for Composer's exact path-repository reference.
+          git clone --local --no-hardlinks "$PWD/qualification-google" "$google_source"
+          test "$(git -C "$google_source" rev-parse HEAD)" = "604541b74eceed70dc34583397b83b5e7e305879"
+          git -C qualification-back archive HEAD | tar -x -C "$target"
+          rm "$target/composer.lock"
+          php qualification-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare all
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --prepare "$head" "$google_source"
+          php back/tests/Fixtures/Composer/use-public-git.php "$target/composer.json"
+          composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head" "$google_source"
+          composer --working-dir="$target" audit --locked
+          # Only Symfony Runtime is authorized by the disposable root manifest.
+          composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
+          composer --working-dir="$target" dump-autoload --no-interaction
+          test -f "$target/vendor/autoload_runtime.php"
+          test -L "$target/vendor/symsvel-framework/module-facebook-login"
+          export STORAGE_ROOT="$workspace/storage"
+          export STORAGE_PUBLIC_URL=https://api.qualification.test/media
+          export SYMSVEL_BACK_ORIGIN=https://api.qualification.test
+          (cd "$target" && php -r 'require "vendor/autoload.php"; (new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", false);')
+          php "$target/scripts/symsvel-module-precache.php"
+          php back/tests/Fixtures/Composer/qualify-native-kernel.php "$target"
+          (cd "$target" && APP_ENV=test APP_DEBUG=0 APP_SECRET=qualification-only-not-a-production-secret php bin/console lint:container --no-interaction)
+          export APP_ENV=test APP_DEBUG=0 APP_SECRET=qualification-only-not-a-production-secret
+          export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
+          export SYMSVEL_APP_ORIGIN=https://app.qualification.test
+          export SYMSVEL_BACK_ORIGIN=https://api.qualification.test
+          export SYMSVEL_CORS_ALLOW_ORIGIN='^https://app\.qualification\.test$'
+          mkdir -p "$target/var"
+          (
+            cd "$target"
+            php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
+            php bin/console symsvel:module:migrations:compile --source=composer --workspace="$workspace" --execute --no-interaction
+            php bin/console symsvel:settings:sync --no-interaction
+          )
+          php back/tests/Fixtures/Composer/qualify-native-http.php "$target"
+          (
+            cd "$target"
+            php bin/console symsvel:facebook-login:cleanup --locale=fr --batch-size=1 --no-interaction
+          )
+          php back/tests/Fixtures/Composer/qualify-native-coexistence.php "$target"
+          (cd "$target" && php bin/console symsvel:module:sync --source=composer --no-interaction)
+          php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
+          before="$(sha256sum "$target/.symsvel/svelte-files.json" "$target/.symsvel/translation-sources.json")"
+          (cd "$target" && php bin/console symsvel:module:sync --source=composer --no-interaction)
+          test "$before" = "$(sha256sum "$target/.symsvel/svelte-files.json" "$target/.symsvel/translation-sources.json")"
+          php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
+          export PUBLIC_API_URL=http://localhost:4173
+          (cd "$workspace/app" && npm ci --no-audit --no-fund && npm run check && npm run build)
+          (cd "$workspace/bo" && npm ci --no-audit --no-fund && npm run check && npm run build)
+          command -v sqlite3 || (sudo apt-get update -qq && sudo apt-get install -y sqlite3)
+          printf 'DATABASE_URL="%s"\n' "$DATABASE_URL" > "$target/.env.local"
+          php back/tests/Fixtures/Composer/qualify-native-transaction-refusal.php "$target"
+          php back/tests/Fixtures/Composer/qualify-native-transaction-removal.php "$target"
+          (cd "$target" && php bin/console debug:router --format=json --no-interaction > "$workspace/routes-after-removal.json")
+          php -r '$routes = json_decode(file_get_contents($argv[1]), true, 32, JSON_THROW_ON_ERROR); $google = 0; foreach (array_keys($routes) as $name) { if (str_starts_with($name, "symsvel_facebook_")) throw new RuntimeException("Facebook route survived removal"); if (str_starts_with($name, "symsvel_google_")) ++$google; } if ($google !== 6) throw new RuntimeException("Google routes changed");' "$workspace/routes-after-removal.json"
+          (cd "$workspace/app" && npm run check && npm run build)
+          php back/tests/Fixtures/Composer/qualify-native-transaction-reinstall.php "$target"
+          php back/tests/Fixtures/Composer/qualify-native-resolution.php "$target" --verify "$head" "$google_source"
+          php back/tests/Fixtures/Composer/qualify-native-http.php "$target" --after-reinstall
+          php back/tests/Fixtures/Composer/qualify-native-app.php "$target"
+          composer --working-dir="$target" audit --locked
+          (cd "$workspace/app" && npm run check && npm run build)
+
+  app-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: 0b11b915d1fd3ebf87b9237e02aca0c4a2c92960
+          path: assembled-app
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: 54d4c105fa3f84565221529a9a8a9dab1366da6a
+          path: qualification-users
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: c1e5bea172da05d4249653d9412fc9dbb2ad70a0
+          path: qualification-documents
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-gdpr
+          ref: 83eaf8424c885baf8be30d26933eb91cd1af39a9
+          path: qualification-gdpr
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-tracking
+          ref: 7dd407ddcf7026001add8eac3931c5b313173370
+          path: qualification-tracking
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-google-login
+          ref: 604541b74eceed70dc34583397b83b5e7e305879
+          path: browser-google
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: assembled-app/package-lock.json
+      - name: Assemble Facebook module into disposable App fixture
+        run: |
+          mkdir -p assembled-app/src/lib/modules/facebook-login/routes/facebook-login/callback assembled-app/src/routes/facebook-login/callback assembled-app/src/lib/translations/facebook-login
+          cp app/src/lib/modules/facebook-login/*.ts app/src/lib/modules/facebook-login/*.svelte assembled-app/src/lib/modules/facebook-login/
+          cp app/src/lib/translations/*.ts assembled-app/src/lib/translations/facebook-login/
+          cp app/src/routes/facebook-login/callback/+page.svelte assembled-app/src/lib/modules/facebook-login/routes/facebook-login/callback/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/facebook-login/routes/facebook-login/callback/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/facebook-login/callback/+page.svelte
+          cp app/tests/facebook-login.test.ts assembled-app/src/lib/modules/facebook-login/flow.test.ts
+          cp app/tests/facebook-login-profile.test.ts assembled-app/src/lib/modules/facebook-login/profile.test.ts
+          mkdir -p assembled-app/e2e
+          cp app/tests/facebook-login.e2e.ts assembled-app/e2e/facebook-login.e2e.ts
+          mkdir -p assembled-app/src/lib/modules/users/routes/profile assembled-app/src/routes/profile assembled-app/src/lib/translations/users
+          cp qualification-users/app/src/lib/modules/users/*.ts qualification-users/app/src/lib/modules/users/*.svelte assembled-app/src/lib/modules/users/
+          mkdir -p assembled-app/src/lib/modules/documents assembled-app/src/lib/translations/documents
+          cp qualification-documents/app/src/lib/modules/documents/* assembled-app/src/lib/modules/documents/
+          cp qualification-documents/app/src/lib/translations/*.ts assembled-app/src/lib/translations/documents/
+          cp qualification-users/app/src/lib/translations/*.ts assembled-app/src/lib/translations/users/
+          cp qualification-users/app/src/routes/profile/+page.svelte assembled-app/src/lib/modules/users/routes/profile/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/users/routes/profile/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/profile/+page.svelte
+      - name: Check assembled App
+        working-directory: assembled-app
+        run: |
+          npm ci
+          npm run format
+          npm run check
+          npm run lint
+          npm run build
+          npm run test:unit -- --run --project server
+
+      - name: Facebook Login browser qualification
+        working-directory: assembled-app
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/facebook-login.e2e.ts --workers=1
+
+      - name: Assemble optional GDPR and Tracking for callback isolation
+        run: |
+          mkdir -p assembled-app/src/lib/modules/gdpr/routes/privacy assembled-app/src/lib/modules/tracking assembled-app/src/lib/translations/gdpr assembled-app/src/routes/privacy assembled-app/src/routes/tracking-public
+          cp qualification-gdpr/app/src/lib/modules/gdpr/*.ts qualification-gdpr/app/src/lib/modules/gdpr/*.svelte assembled-app/src/lib/modules/gdpr/
+          cp qualification-gdpr/app/src/lib/translations/*.ts assembled-app/src/lib/translations/gdpr/
+          cp qualification-gdpr/app/src/routes/privacy/+page.svelte assembled-app/src/lib/modules/gdpr/routes/privacy/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/gdpr/routes/privacy/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/privacy/+page.svelte
+          cp qualification-tracking/app/src/lib/modules/tracking/*.ts assembled-app/src/lib/modules/tracking/
+          cp app/tests/facebook-login-tracking.e2e.ts assembled-app/e2e/facebook-login-tracking.e2e.ts
+          printf '<h1>Public tracking fixture</h1>\n' > assembled-app/src/routes/tracking-public/+page.svelte
+          # Only the synthetic fixture route becomes public, never the production routes.
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'assembled-app/src/lib/app/public-routes.ts';
+          const source = readFileSync(path, 'utf8');
+          const marker = /export\s+function\s+isPublicAppRoute\s*\(\s*path\s*:\s*string\s*\)\s*:\s*boolean\s*\{/g;
+          if ([...source.matchAll(marker)].length !== 1 || source.includes('/tracking-public')) {
+            throw new Error('Unexpected App public route classifier; refusing to patch fixture');
+          }
+          const patched = source.replace(marker, match => match + "\n  if (path === '/tracking-public') return true;");
+          writeFileSync(path, patched);
+          NODE
+      - name: Verify callback isolation with optional modules assembled
+        working-directory: assembled-app
+        env:
+          PUBLIC_API_URL: http://localhost:4173
+          PUBLIC_TRACKING_ROUTES: /tracking-public
+        run: |
+          npm run format
+          npm run check
+          npm run lint
+          npx playwright test e2e/facebook-login-tracking.e2e.ts --workers=1
+      - name: Assemble Google alongside Facebook in the disposable App
+        run: |
+          mkdir -p assembled-app/src/lib/modules/google-login/routes/google-login/callback assembled-app/src/routes/google-login/callback assembled-app/src/lib/translations/google-login
+          cp browser-google/app/src/lib/modules/google-login/*.ts browser-google/app/src/lib/modules/google-login/*.svelte browser-google/app/src/lib/modules/google-login/*.png browser-google/app/src/lib/modules/google-login/*.woff2 browser-google/app/src/lib/modules/google-login/*.txt assembled-app/src/lib/modules/google-login/
+          cp browser-google/app/src/lib/translations/*.ts assembled-app/src/lib/translations/google-login/
+          cp browser-google/app/src/routes/google-login/callback/+page.svelte assembled-app/src/lib/modules/google-login/routes/google-login/callback/+page.svelte
+          printf '<script lang="ts">\n  import ModulePage from "#lib/modules/google-login/routes/google-login/callback/+page.svelte";\n</script>\n<ModulePage />\n' > assembled-app/src/routes/google-login/callback/+page.svelte
+          cp app/tests/facebook-google-coexistence.e2e.ts assembled-app/e2e/facebook-google-coexistence.e2e.ts
+      - name: Qualify both providers in one App
+        working-directory: assembled-app
+        run: |
+          npm run format
+          npm run check
+          npm run lint
+          npm run build
+          npx playwright test e2e/facebook-google-coexistence.e2e.ts --workers=1
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: facebook-login-browser-failure
+          path: assembled-app/test-results/
+          if-no-files-found: ignore

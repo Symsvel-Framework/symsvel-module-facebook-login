@@ -1,13 +1,21 @@
 {
     "schema": 1,
     "name": "FacebookLogin",
-    "dependencies": {},
-    "tables": [],
+    "dependencies": {
+        "settings": "*",
+        "auth": "*",
+        "users": "*"
+    },
+    "tables": [
+        "symsvel_facebook_login_attempts",
+        "symsvel_facebook_login_identities",
+        "symsvel_facebook_login_receipts",
+        "symsvel_facebook_login_fences"
+    ],
     "components": {
         "back": "back",
         "bo": "bo",
-        "app": "app",
-        "front": "front"
+        "app": "app"
     },
     "documentation": {
         "dev": "docs/dev",
