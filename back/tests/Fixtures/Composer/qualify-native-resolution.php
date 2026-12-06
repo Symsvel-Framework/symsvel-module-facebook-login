@@ -10,7 +10,7 @@ $mode = $argv[2] ?? '';
 $head = $argv[3] ?? '';
 $googleSource = realpath($argv[4] ?? '');
 $google = 'symsvel-framework/module-google-login';
-$googleHead = 'a88a74abdc1fa55e54e14abff61cece661db7fc2';
+$googleHead = '604541b74eceed70dc34583397b83b5e7e305879';
 if ($googleSource === false || !is_file($googleSource.'/composer.json') || $source === false || $target === false || $source === $target ||
     !is_dir($target) || !in_array($mode, ['--prepare', '--verify'], true) ||
     !preg_match('/^[a-f0-9]{40}$/D', $head)) {
@@ -25,15 +25,21 @@ if (str_starts_with($sourcePrefix, $googlePrefix) || str_starts_with($googlePref
 }
 
 $pins = [
-    'module-documents' => ['dev-dev', 'c1e5bea172da05d4249653d9412fc9dbb2ad70a0'],
-    'module-mails' => ['dev-dev', 'e1d0fb0a7c493e9dbae630dccddd1b9fea2a1d4d'],
-    'module-auth' => ['dev-dev', '3828fb996af9d09decdf7f5643ca1eeeac3057ad'],
-    'module-settings' => ['dev-dev', '4d2234807fb2db21aeacfc0559fe8f40c100fbf9'],
-    'module-two-factor' => ['dev-dev', '632d40d52ff4887f590a64bb238a3161c8d9aa84'],
-    'module-users' => ['dev-dev', '54d4c105fa3f84565221529a9a8a9dab1366da6a'],
-    'module-gdpr' => ['dev-dev', '83eaf8424c885baf8be30d26933eb91cd1af39a9'],
-    'module-tracking' => ['dev-dev', '7dd407ddcf7026001add8eac3931c5b313173370'],
-    'tooling' => ['dev-dev', 'ce36d94ab63620485952aad8e9c362fecdbbb13b'],
+    'core' => ['v1.3.0', '167918c6bd4bd43c9e6fb82693a5720d5282350e'],
+    'tooling' => ['v1.5.0', '7fe034da84ad04af37d6805ef256597fefb6f5dd'],
+    'module-admins' => ['v1.1.0', '619cce28f824e6bb17458c3274e120b86fd0e9ae'],
+    'module-acls' => ['v1.0.2', '55ebc5c474d5cf7d94e421861bcb050088328999'],
+    'module-settings' => ['v1.0.3', '260798f9bd5ce55fc274052e27201c9bd45fb7d8'],
+    'module-roles' => ['v1.0.2', 'eb2bf99d960a9b5316ed4a7a4abe2c317555a397'],
+    'module-languages' => ['v1.0.2', '230da88c49dfc313a196395420ee383f13fd5824'],
+    'module-countries' => ['v1.0.3', '29b5059dea8dc7310e3da51ab9c4762380875996'],
+    'module-documents' => ['v1.0.0', 'd497d43103aeabf01d27ba70a7b7f095f98fac33'],
+    'module-mails' => ['v1.1.0', '77a572ca64a44233a05e3fccf82ba5cd2958cec0'],
+    'module-auth' => ['v1.2.0', 'e69809d13d324a3774045dd7e461a60a241a59db'],
+    'module-gdpr' => ['v1.0.0', 'd97b940a98e309f1a2cd649e139567ae562754dc'],
+    'module-two-factor' => ['v1.0.3', '41b2df7fa6d48ae8ec03f2bb2c261268be25d347'],
+    'module-users' => ['v1.2.0', '17171358b0e4a126f513e7148f063870a99f6f11'],
+    'module-tracking' => ['v1.0.0', '4eeabceabeecd180f18aab6a9f4ec17f3a3a3cac'],
 ];
 $manifest = json_decode((string) file_get_contents($target.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 $facebook = 'symsvel-framework/module-facebook-login';
@@ -48,7 +54,7 @@ if ($mode === '--prepare') {
     }
     foreach ($pins as $slug => [$branch, $sha]) {
         $package = 'symsvel-framework/'.$slug;
-        $constraint = $branch; // Normal dev graph; verify the integrated revision in the lock.
+        $constraint = $branch; // Published stable dependency; verify tag and exact source in the lock.
         if ($slug === 'tooling') {
             $manifest['require-dev'][$package] = $constraint;
         } else {
